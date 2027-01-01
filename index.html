@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KickPredict</title>
 <style>
 *{box-sizing:border-box}
@@ -78,8 +78,10 @@ canvas{width:100%;height:auto;display:block;border-radius:18px;background:#050a1
 <script>
 const canvas=document.getElementById("match");
 const ctx=canvas.getContext("2d");
-const W=720,H=1280;
 const $=id=>document.getElementById(id);
+const W=720,H=1280;
+const CX=360,CY=680,R=270;
+
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 let home={name:"HOME FC",strength:75,color:"#16d99a",img:null,score:0};
@@ -87,11 +89,12 @@ let away={name:"AWAY FC",strength:70,color:"#ff4b65",img:null,score:0};
 
 let predictedHome=0,predictedAway=0;
 let running=false,finished=false;
-let matchStart=0,elapsed=0,lastFrame=0;
+let elapsed=0,matchStart=0,lastFrame=0;
 let rotation=0,balls=[];
 let goalEvents=[],nextGoal=0;
 let activeShot=null,goalBanner=null;
-let animationId=null,recorder=null,recordedChunks=[];
+let animationId=null,recorder=null;
+let recordedChunks=[];
 
 function readTeams(){
   home.name=$("homeName").value.trim()||"HOME FC";
@@ -107,16 +110,17 @@ function loadBadge(input,team){
   if(!file)return;
   const url=URL.createObjectURL(file);
   const img=new Image();
-  img.onload=()=>{team.img=img;draw();};
+  img.onload=()=>draw();
   img.src=url;
+  team.img=img;
 }
-$("homeBadge").addEventListener("change",()=>loadBadge($("homeBadge"),home));
-$("awayBadge").addEventListener("change",()=>loadBadge($("awayBadge"),away));
+$("homeBadge").onchange=()=>loadBadge($("homeBadge"),home);
+$("awayBadge").onchange=()=>loadBadge($("awayBadge"),away);
 
 function poisson(lambda){
   const limit=Math.exp(-lambda);
   let k=0,p=1;
-  do{k++;p*=Math.random();}while(p>limit&&k<20);
+  do{k++;p*=Math.random()}while(p>limit&&k<20);
   return k-1;
 }
 
@@ -125,27 +129,32 @@ function makePrediction(){
   const difference=(home.strength-away.strength)/100;
   predictedHome=clamp(poisson(1.35+difference*1.5),0,5);
   predictedAway=clamp(poisson(1.25-difference*1.5),0,5);
+
   $("prediction").textContent=
     home.name+" "+predictedHome+" – "+predictedAway+" "+away.name;
   $("status").textContent="Prediction ready. Let's play!";
   $("startBtn").disabled=false;
-  home.score=0;away.score=0;
+
+  home.score=0;
+  away.score=0;
   makeBalls();
   draw();
 }
 $("predictBtn").onclick=makePrediction;
 
 function makeBalls(){
-  const cx=360,cy=680;
+  // Ball positions are stored relative to the centre of the circle.
+  // They are drawn inside the same rotating arena as the goal.
   balls=[
-    {team:home,x:cx-105,y:cy+35,vx:5.2,vy:4.1,r:43},
-    {team:away,x:cx+105,y:cy-35,vx:-4.7,vy:-5.0,r:43}
+    {team:home,x:-95,y:65,vx:6.4,vy:5.2,r:40},
+    {team:away,x:95,y:-65,vx:-5.8,vy:-6.0,r:40}
   ];
 }
 
 function scheduleGoals(){
   goalEvents=[];
   const scorers=[];
+
   for(let i=0;i<predictedHome;i++)scorers.push(home);
   for(let i=0;i<predictedAway;i++)scorers.push(away);
 
@@ -155,27 +164,38 @@ function scheduleGoals(){
   }
 
   scorers.forEach((team,i)=>{
-    const time=7+(i+1)*(46/(scorers.length+1))+(Math.random()-.5)*2;
-    goalEvents.push({time,team,done:false});
+    const time=7+(i+1)*(46/(scorers.length+1));
+    goalEvents.push({time,team});
   });
+
   goalEvents.sort((a,b)=>a.time-b.time);
 }
 
 function startMatch(){
   readTeams();
-  home.score=0;away.score=0;
-  elapsed=0;finished=false;running=true;
-  rotation=0;activeShot=null;goalBanner=null;
+  home.score=0;
+  away.score=0;
+  elapsed=0;
+  finished=false;
+  running=true;
+  rotation=0;
+  activeShot=null;
+  goalBanner=null;
   nextGoal=0;
-  scheduleGoals();
+
   makeBalls();
+  scheduleGoals();
+
   matchStart=performance.now();
   lastFrame=matchStart;
+
   $("startBtn").disabled=true;
   $("status").textContent="LIVE MATCH";
+
   if(animationId)cancelAnimationFrame(animationId);
   animationId=requestAnimationFrame(loop);
 }
+
 $("startBtn").onclick=startMatch;
 $("restartBtn").onclick=()=>{
   if($("prediction").textContent==="Your prediction will appear here"){
@@ -186,113 +206,144 @@ $("restartBtn").onclick=()=>{
 
 function loop(now){
   if(!running)return;
+
   const dt=Math.min((now-lastFrame)/1000,.04);
   lastFrame=now;
   elapsed=Math.min((now-matchStart)/1000,60);
-  rotation+=dt*.65;
+
+  // The complete arena rotates as one object.
+  rotation+=dt*.75;
 
   updateBalls(dt);
-  updateGoalSequence(dt);
   checkGoals();
+  updateShot(dt);
 
   if(elapsed>=60){
     elapsed=60;
-    // Safety check: the final score always matches the prediction.
+
+    // The final result is always the predicted result.
     home.score=predictedHome;
     away.score=predictedAway;
-    finished=true;running=false;
+
+    finished=true;
+    running=false;
     activeShot=null;
     $("status").textContent="FULL TIME!";
     $("startBtn").disabled=false;
   }
+
   draw();
+
   if(running)animationId=requestAnimationFrame(loop);
 }
 
 function updateBalls(dt){
-  const cx=360,cy=680,R=267;
   for(const b of balls){
+    // A ball travelling towards the goal is controlled by the shot animation.
     if(activeShot&&activeShot.ball===b)continue;
 
     b.x+=b.vx*dt*60;
     b.y+=b.vy*dt*60;
 
-    const dx=b.x-cx,dy=b.y-cy;
-    const dist=Math.hypot(dx,dy)||1;
-    const limit=R-b.r-10;
+    const dist=Math.hypot(b.x,b.y);
+    const limit=R-b.r-7;
 
-    // Leave an opening in the top of the circle for the single goal.
-    const nearGoal=Math.abs(b.x-cx)<105&&b.y<cy-190;
-    if(dist>limit&&!nearGoal){
-      const nx=dx/dist,ny=dy/dist;
-      b.x=cx+nx*limit;
-      b.y=cy+ny*limit;
+    // The entire circular boundary is solid during normal play.
+    // There is no open gap for the balls to escape through.
+    if(dist>limit){
+      const nx=b.x/dist;
+      const ny=b.y/dist;
+
+      b.x=nx*limit;
+      b.y=ny*limit;
+
       const dot=b.vx*nx+b.vy*ny;
       b.vx-=2*dot*nx;
       b.vy-=2*dot*ny;
     }
 
-    // Faster movement with a little variation.
-    b.vx=clamp(b.vx,-9,9);
-    b.vy=clamp(b.vy,-9,9);
+    b.vx=clamp(b.vx,-10,10);
+    b.vy=clamp(b.vy,-10,10);
   }
 
-  const a=balls[0],b=balls[1];
-  if(!(activeShot&&activeShot.ball===a)&&
-     !(activeShot&&activeShot.ball===b)){
-    const dx=b.x-a.x,dy=b.y-a.y;
+  // Badge-ball collisions.
+  if(!activeShot){
+    const a=balls[0],b=balls[1];
+    const dx=b.x-a.x;
+    const dy=b.y-a.y;
     const dist=Math.hypot(dx,dy)||1;
     const min=a.r+b.r;
+
     if(dist<min){
       const nx=dx/dist,ny=dy/dist;
       const overlap=min-dist;
-      a.x-=nx*overlap/2;a.y-=ny*overlap/2;
-      b.x+=nx*overlap/2;b.y+=ny*overlap/2;
+
+      a.x-=nx*overlap/2;
+      a.y-=ny*overlap/2;
+      b.x+=nx*overlap/2;
+      b.y+=ny*overlap/2;
+
       const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+
       if(rel<0){
-        a.vx+=rel*nx;a.vy+=rel*ny;
-        b.vx-=rel*nx;b.vy-=rel*ny;
+        a.vx+=rel*nx;
+        a.vy+=rel*ny;
+        b.vx-=rel*nx;
+        b.vy-=rel*ny;
       }
-      a.vx*=1.04;a.vy*=1.04;
-      b.vx*=1.04;b.vy*=1.04;
     }
   }
 }
 
 function checkGoals(){
   if(activeShot||nextGoal>=goalEvents.length)return;
+
   const event=goalEvents[nextGoal];
+
   if(elapsed>=event.time){
-    event.done=true;
     const ball=balls.find(b=>b.team===event.team);
+
     if(ball){
       activeShot={
-        ball,team:event.team,
-        startX:ball.x,startY:ball.y,
-        progress:0,duration:1.35
+        ball:ball,
+        team:event.team,
+        startX:ball.x,
+        startY:ball.y,
+        progress:0,
+        duration:1.2
       };
     }
+
     nextGoal++;
   }
 }
 
-function updateGoalSequence(dt){
+function updateShot(dt){
   if(!activeShot)return;
+
   const s=activeShot;
   s.progress+=dt/s.duration;
   const t=clamp(s.progress,0,1);
-  // The scoring badge-ball shoots into the single goal.
-  s.ball.x=s.startX+(360-s.startX)*t;
-  s.ball.y=s.startY+(445-s.startY)*t;
+
+  // Goal is at the top of the rotating circle.
+  // The ball only crosses the boundary during this goal animation.
+  const targetX=0;
+  const targetY=-R-30;
+
+  s.ball.x=s.startX+(targetX-s.startX)*t;
+  s.ball.y=s.startY+(targetY-s.startY)*t;
 
   if(t>=1){
     s.team.score++;
+
     goalBanner={team:s.team,start:elapsed};
-    // Send the scored ball back into the arena.
-    s.ball.x=360+(Math.random()-.5)*100;
-    s.ball.y=535;
-    s.ball.vx=(Math.random()-.5)*13;
-    s.ball.vy=5+Math.random()*4;
+
+    // Return the scoring badge-ball inside the circle.
+    s.ball.x=(Math.random()-.5)*100;
+    s.ball.y=-R+75;
+    s.ball.vx=(Math.random()-.5)*12;
+    s.ball.vy=7;
+
     activeShot=null;
   }
 }
@@ -305,15 +356,18 @@ function roundedRect(x,y,w,h,r){
 function drawBadge(team,x,y,size,alpha=1){
   ctx.save();
   ctx.globalAlpha=alpha;
+
   ctx.shadowColor=team.color;
-  ctx.shadowBlur=10;
+  ctx.shadowBlur=12;
   ctx.beginPath();
   ctx.arc(x,y,size/2,0,Math.PI*2);
   ctx.fillStyle=team.color;
   ctx.fill();
   ctx.shadowBlur=0;
+
   ctx.save();
   ctx.clip();
+
   if(team.img){
     ctx.drawImage(team.img,x-size/2,y-size/2,size,size);
   }else{
@@ -325,7 +379,9 @@ function drawBadge(team,x,y,size,alpha=1){
     ctx.textBaseline="middle";
     ctx.fillText(team.name.slice(0,3).toUpperCase(),x,y);
   }
+
   ctx.restore();
+
   ctx.lineWidth=Math.max(3,size*.05);
   ctx.strokeStyle="#fff";
   ctx.beginPath();
@@ -342,9 +398,10 @@ function drawBackground(){
   ctx.fillStyle=g;
   ctx.fillRect(0,0,W,H);
 
-  // Stadium lights and beams.
+  // Stadium lights.
   for(let i=0;i<8;i++){
     const x=35+i*94;
+
     ctx.save();
     ctx.globalAlpha=.10;
     const beam=ctx.createLinearGradient(x,90,x+60,850);
@@ -352,15 +409,19 @@ function drawBackground(){
     beam.addColorStop(1,"transparent");
     ctx.fillStyle=beam;
     ctx.beginPath();
-    ctx.moveTo(x-12,100);ctx.lineTo(x+12,100);
-    ctx.lineTo(x+190,850);ctx.lineTo(x-180,850);
+    ctx.moveTo(x-12,100);
+    ctx.lineTo(x+12,100);
+    ctx.lineTo(x+190,850);
+    ctx.lineTo(x-180,850);
     ctx.fill();
     ctx.restore();
 
     ctx.fillStyle="#d9f6ff";
     ctx.shadowColor="#7bdcff";
     ctx.shadowBlur=22;
-    ctx.beginPath();ctx.arc(x,90,7,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x,90,7,0,Math.PI*2);
+    ctx.fill();
     ctx.shadowBlur=0;
   }
 
@@ -393,7 +454,6 @@ function drawHeader(){
   ctx.lineWidth=2;
   ctx.stroke();
 
-  // Bigger scoreboard badges.
   drawBadge(home,112,295,108);
   drawBadge(away,608,295,108);
 
@@ -412,7 +472,9 @@ function drawHeader(){
 
   if(running){
     ctx.fillStyle="#ff3c55";
-    ctx.beginPath();ctx.arc(70,397,7,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();
+    ctx.arc(70,397,7,0,Math.PI*2);
+    ctx.fill();
     ctx.fillStyle="#ff8794";
     ctx.font="bold 16px Arial";
     ctx.textAlign="left";
@@ -420,41 +482,48 @@ function drawHeader(){
   }else if(finished){
     ctx.fillStyle="#ffd36a";
     ctx.font="bold 19px Arial";
+    ctx.textAlign="center";
     ctx.fillText("FULL TIME",360,405);
   }
 }
 
-function drawArena(){
-  const cx=360,cy=680,R=285;
-
+// Draw the goal, circle, markings and balls in ONE rotating coordinate system.
+function drawRotatingArena(){
   ctx.save();
-  ctx.shadowColor="#19d9ff";
-  ctx.shadowBlur=35;
-  ctx.beginPath();
-  ctx.arc(cx,cy,R+8,0,Math.PI*2);
-  ctx.strokeStyle="#31cfff";
-  ctx.lineWidth=9;
-  ctx.stroke();
-  ctx.shadowBlur=0;
+  ctx.translate(CX,CY);
+  ctx.rotate(rotation);
 
-  const grd=ctx.createRadialGradient(cx,cy,20,cx,cy,R);
+  // Arena interior.
+  const grd=ctx.createRadialGradient(0,0,20,0,0,R);
   grd.addColorStop(0,"#172d49");
   grd.addColorStop(1,"#07101e");
   ctx.fillStyle=grd;
-  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0,0,R,0,Math.PI*2);
+  ctx.fill();
 
-  ctx.save();
-  ctx.translate(cx,cy);
-  ctx.rotate(rotation);
+  // Circular boundary.
+  ctx.shadowColor="#19d9ff";
+  ctx.shadowBlur=35;
+  ctx.strokeStyle="#31cfff";
+  ctx.lineWidth=10;
+  ctx.beginPath();
+  ctx.arc(0,0,R,0,Math.PI*2);
+  ctx.stroke();
+  ctx.shadowBlur=0;
+
+  // Rotating rings.
   for(let ring=0;ring<3;ring++){
     ctx.beginPath();
-    ctx.arc(0,0,R-20-ring*24,0,Math.PI*2);
+    ctx.arc(0,0,R-25-ring*25,0,Math.PI*2);
     ctx.strokeStyle=ring===0?"#a4f4ff":"rgba(105,193,255,.35)";
     ctx.lineWidth=ring===0?4:2;
     ctx.setLineDash(ring===1?[15,12]:ring===2?[4,13]:[]);
     ctx.stroke();
   }
   ctx.setLineDash([]);
+
+  // Rotating arena markings.
   for(let i=0;i<24;i++){
     const a=i*Math.PI*2/24;
     ctx.strokeStyle=i%2===0?"#e0fbff":"#39cfff";
@@ -464,69 +533,22 @@ function drawArena(){
     ctx.lineTo(Math.cos(a)*(R-43),Math.sin(a)*(R-43));
     ctx.stroke();
   }
-  ctx.restore();
 
   ctx.beginPath();
-  ctx.arc(cx,cy,95,0,Math.PI*2);
+  ctx.arc(0,0,95,0,Math.PI*2);
   ctx.strokeStyle="rgba(255,255,255,.16)";
   ctx.lineWidth=3;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(cx,cy,7,0,Math.PI*2);
+  ctx.arc(0,0,7,0,Math.PI*2);
   ctx.fillStyle="#fff";
   ctx.fill();
 
-  for(let i=0;i<32;i++){
-    const a=i*Math.PI*2/32+rotation*.25;
-    ctx.fillStyle=i%2?"#19eaff":"#fff";
-    ctx.globalAlpha=.8;
-    ctx.beginPath();
-    ctx.arc(cx+Math.cos(a)*(R-58),cy+Math.sin(a)*(R-58),3,0,Math.PI*2);
-    ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  ctx.restore();
-}
+  // The single goal is fixed to the arena and rotates with it.
+  drawGoalLocal();
 
-function drawGoal(){
-  // The only goal: at the top of the circular arena.
-  const x=270,y=392,w=180,h=100;
-
-  ctx.save();
-
-  // Net behind the goal frame.
-  ctx.fillStyle="rgba(180,225,255,.13)";
-  ctx.fillRect(x+8,y+8,w-16,75);
-
-  ctx.strokeStyle="rgba(220,245,255,.65)";
-  ctx.lineWidth=2;
-  for(let i=1;i<9;i++){
-    const nx=x+i*w/9;
-    ctx.beginPath();ctx.moveTo(nx,y+7);ctx.lineTo(nx,y+82);ctx.stroke();
-  }
-  for(let i=1;i<5;i++){
-    const ny=y+i*15;
-    ctx.beginPath();ctx.moveTo(x+7,ny);ctx.lineTo(x+w-7,ny);ctx.stroke();
-  }
-
-  // Glowing goal frame.
-  ctx.shadowColor="#ffffff";
-  ctx.shadowBlur=22;
-  ctx.strokeStyle="#ffffff";
-  ctx.lineWidth=12;
-  ctx.strokeRect(x,y,w,84);
-  ctx.shadowBlur=0;
-
-  // Goal line.
-  ctx.strokeStyle="#4deaff";
-  ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(x-20,y+84);ctx.lineTo(x+w+20,y+84);ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawBalls(){
+  // Draw the two balls in the same rotating arena.
   for(const b of balls){
     ctx.save();
     ctx.shadowColor=b.team.color;
@@ -539,6 +561,59 @@ function drawBalls(){
 
     drawBadge(b.team,b.x,b.y,b.r*1.85);
   }
+
+  // Rotating lights around the inner rim.
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI*2/32;
+    ctx.fillStyle=i%2?"#19eaff":"#fff";
+    ctx.globalAlpha=.8;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a)*(R-58),Math.sin(a)*(R-58),3,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  ctx.restore();
+}
+
+function drawGoalLocal(){
+  // Local coordinates: the goal is at the top of the circle.
+  const x=-65,y=-R-5,w=130,h=78;
+
+  ctx.save();
+
+  // Net.
+  ctx.fillStyle="rgba(180,225,255,.22)";
+  ctx.fillRect(x+5,y+5,w-10,h-5);
+
+  ctx.strokeStyle="rgba(220,245,255,.65)";
+  ctx.lineWidth=2;
+
+  for(let i=1;i<8;i++){
+    const nx=x+i*w/8;
+    ctx.beginPath();
+    ctx.moveTo(nx,y+5);
+    ctx.lineTo(nx,y+h);
+    ctx.stroke();
+  }
+
+  for(let i=1;i<5;i++){
+    const ny=y+i*h/5;
+    ctx.beginPath();
+    ctx.moveTo(x+5,ny);
+    ctx.lineTo(x+w-5,ny);
+    ctx.stroke();
+  }
+
+  // Goal frame.
+  ctx.shadowColor="#fff";
+  ctx.shadowBlur=22;
+  ctx.strokeStyle="#fff";
+  ctx.lineWidth=10;
+  ctx.strokeRect(x,y,w,h);
+  ctx.shadowBlur=0;
+
+  ctx.restore();
 }
 
 function drawTimer(){
@@ -565,10 +640,15 @@ function drawTimer(){
 
 function drawGoalBanner(){
   if(!goalBanner)return;
+
   const age=elapsed-goalBanner.start;
-  if(age>3.2){goalBanner=null;return;}
+  if(age>3.2){
+    goalBanner=null;
+    return;
+  }
 
   const fade=age<.35?age/.35:age>2.65?(3.2-age)/.55:1;
+
   ctx.save();
   ctx.globalAlpha=clamp(fade,0,1);
   ctx.translate(360,565);
@@ -600,9 +680,7 @@ function drawBottom(){
 function draw(){
   drawBackground();
   drawHeader();
-  drawArena();
-  drawGoal();
-  drawBalls();
+  drawRotatingArena();
   drawTimer();
   drawGoalBanner();
   drawBottom();
@@ -611,28 +689,32 @@ function draw(){
 makeBalls();
 draw();
 
-// Record the match animation as a WebM video where supported.
+// Video export where supported by the browser.
 $("exportBtn").onclick=()=>{
   if(!canvas.captureStream||!window.MediaRecorder){
     alert("Video export is not supported by this browser. The match itself will still work.");
     return;
   }
+
   if(!running){
     alert("Start a match first, then tap Export Video.");
     return;
   }
+
   if(recorder&&recorder.state==="recording")return;
 
   try{
     const stream=canvas.captureStream(30);
     const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
       ?"video/webm;codecs=vp9":"video/webm";
+
     recorder=new MediaRecorder(stream,{mimeType:mime});
     recordedChunks=[];
 
     recorder.ondataavailable=e=>{
       if(e.data&&e.data.size)recordedChunks.push(e.data);
     };
+
     recorder.onstop=()=>{
       const blob=new Blob(recordedChunks,{type:"video/webm"});
       const url=URL.createObjectURL(blob);
