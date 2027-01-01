@@ -3,197 +3,349 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KickPredict Football</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KickPredict</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#06110b;color:white;font-family:Arial,sans-serif}
-header{text-align:center;padding:16px;background:#10271a}
-h1{margin:0;color:#9aff45;letter-spacing:4px}
-main{max-width:650px;margin:auto;padding:14px}
-.panel{background:#14271d;border:1px solid #35523c;border-radius:15px;padding:15px;margin-bottom:15px}
-label{display:block;margin:12px 0 5px;color:#c5d8c9}
-input{width:100%;padding:12px;background:#07120d;color:white;border:1px solid #45634c;border-radius:8px;font-size:16px}
-button{width:100%;padding:14px;margin-top:12px;border:0;border-radius:9px;background:#9aff45;color:#07120d;font-weight:bold;font-size:16px}
-button.secondary{background:#31513b;color:white}
-.row{display:flex;gap:10px}
-.row>*{flex:1;min-width:0}
-.scoreboard{display:flex;align-items:center;justify-content:space-around;text-align:center;gap:8px}
-.score{font-size:38px;color:#9aff45;font-weight:bold}
-.badge{width:55px;height:55px;object-fit:contain;display:block;margin:6px auto}
-.team{width:38%;overflow-wrap:anywhere;font-weight:bold}
-#pitch{width:100%;display:block;background:#176b35;border:3px solid white;border-radius:9px;aspect-ratio:9/16;max-height:75vh;object-fit:contain}
-.clock{text-align:center;font-size:27px;color:#9aff45;padding:8px}
-.hidden{display:none}
-.note{font-size:12px;color:#a9bcae;text-align:center;line-height:1.5}
-#events{line-height:1.7;min-height:45px}
+body{margin:0;background:#10151d;color:white;font-family:Arial,sans-serif;padding:18px}
+h1{text-align:center;color:#42e879;margin:8px}
+.sub{text-align:center;color:#b8c2ce;margin-bottom:18px}
+.panel{max-width:650px;margin:12px auto;background:#202a36;padding:16px;border-radius:14px}
+label{display:block;margin:10px 0 5px;color:#dce5ed}
+input,button{font:inherit;border-radius:8px;padding:11px;border:0}
+input[type=text],input[type=number]{width:100%;background:#f4f6f8;color:#111}
+input[type=color]{width:65px;height:42px;padding:3px}
+.teamrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+button{background:#42e879;color:#07140b;font-weight:bold;cursor:pointer;margin:5px 3px}
+button.secondary{background:#39495b;color:white}
+button:disabled{opacity:.5}
+#status{text-align:center;color:#42e879;min-height:24px}
+canvas{display:block;width:100%;max-width:430px;height:auto;margin:12px auto;border:3px solid #465565;border-radius:12px;background:#123e2a}
+.actions{text-align:center}
+.small{font-size:13px;color:#b8c2ce;line-height:1.5}
 </style>
 </head>
 <body>
-<header><h1>KICKPREDICT</h1><p>THE BEAUTIFUL GAME, SIMULATED</p></header>
-<main>
-<section class="panel">
-<h2>⚽ Create your match</h2>
-<label>Home team</label><input id="home" value="Arsenal">
-<label>Home club badge</label><input id="hb" type="file" accept="image/*">
-<label>Away team</label><input id="away" value="Chelsea">
-<label>Away club badge</label><input id="ab" type="file" accept="image/*">
-<div class="row">
-<div><label>Home player colour</label><input id="hc" type="color" value="#ff3333"></div>
-<div><label>Away player colour</label><input id="ac" type="color" value="#36aaff"></div>
+<h1>⚽ KICKPREDICT</h1>
+<div class="sub">Predict it. Play it. Share it.</div>
+
+<div class="panel">
+  <h3>🏠 Home team</h3>
+  <label>Team name</label>
+  <input id="home" type="text" value="Home FC">
+  <label>Team strength (1–100)</label>
+  <input id="hs" type="number" min="1" max="100" value="75">
+  <div class="teamrow">
+    <div>
+      <label>Team colour</label>
+      <input id="hc" type="color" value="#ff3939">
+    </div>
+    <div>
+      <label>Team badge</label>
+      <input id="hb" type="file" accept="image/*">
+    </div>
+  </div>
+  <h3>✈️ Away team</h3>
+  <label>Team name</label>
+  <input id="away" type="text" value="Away FC">
+  <label>Team strength (1–100)</label>
+  <input id="as" type="number" min="1" max="100" value="70">
+  <div class="teamrow">
+    <div>
+      <label>Team colour</label>
+      <input id="ac" type="color" value="#328cff">
+    </div>
+    <div>
+      <label>Team badge</label>
+      <input id="ab" type="file" accept="image/*">
+    </div>
+  </div>
+  <div class="actions">
+    <button id="predict">🎯 Predict score</button>
+  </div>
+  <div id="prediction" style="text-align:center;font-size:22px;font-weight:bold;margin:10px"></div>
 </div>
-<div class="row">
-<div><label>Home strength</label><input id="hs" type="number" min="1" max="10" value="7"></div>
-<div><label>Away strength</label><input id="as" type="number" min="1" max="10" value="7"></div>
+
+<div class="panel">
+  <h3 style="text-align:center">🏟️ LIVE SIMULATED MATCH</h3>
+  <canvas id="pitch" width="720" height="1280"></canvas>
+  <div id="status">Set your teams and predict a score to begin.</div>
+  <div class="actions">
+    <button id="start">▶ Start match</button>
+    <button id="record" class="secondary" disabled>⏺ Record video</button>
+    <button id="stop" class="secondary" disabled>■ Stop recording</button>
+  </div>
+  <p class="small">The match lasts 60 seconds. The clock runs from 0 to 90 minutes. Recording captures the pitch, scoreboard and match action together. Video recording depends on browser support.</p>
 </div>
-<button onclick="makePrediction()">GENERATE PREDICTION</button>
-</section>
-<section class="panel hidden" id="forecast">
-<h2 style="text-align:center">PREDICTED RESULT</h2>
-<div class="scoreboard">
-<div class="team"><img class="badge" id="hprev"><span id="hn"></span></div>
-<div class="score" id="forecastScore">0 - 0</div>
-<div class="team"><img class="badge" id="aprev"><span id="an"></span></div>
-</div>
-<button onclick="startGame()">▶ PLAY 60-SECOND MATCH</button>
-</section>
-<section class="panel hidden" id="game">
-<h2 style="text-align:center">KICKPREDICT LIVE</h2>
-<div class="scoreboard">
-<div class="team"><img class="badge" id="hgame"><span id="hlabel"></span></div>
-<div class="score" id="liveScore">0 - 0</div>
-<div class="team"><img class="badge" id="agame"><span id="alabel"></span></div>
-</div>
-<div class="clock" id="clock">0'</div>
-<canvas id="pitch" width="720" height="1280"></canvas>
-<h2 id="status" style="text-align:center;color:#9aff45">KICK OFF!</h2>
-<div id="events">The match is ready.</div>
-<p class="note">SIMULATED FOOTBALL MATCH • FOR ENTERTAINMENT ONLY</p>
-<button onclick="recordVideo()">● RECORD / EXPORT VIDEO</button>
-<button class="secondary" onclick="startGame()">REPLAY MATCH</button>
-<p class="note">Record for 60 seconds. Your browser will download the video when the match finishes. MP4 support depends on your browser; WebM is used where necessary.</p>
-</section>
-<p class="note">KickPredict • Unofficial simulated football entertainment</p>
-</main>
+
 <script>
+const canvas=document.getElementById("pitch");
+const ctx=canvas.getContext("2d");
 const $=id=>document.getElementById(id);
-const canvas=$('pitch'),ctx=canvas.getContext('2d');
-let home='',away='',homeBadge='',awayBadge='',homeColour='#ff3333',awayColour='#36aaff';
-let hg=0,ag=0,minute=0,events=[],eventIndex=0,scoreH=0,scoreA=0;
-let players=[],ball={x:360,y:640,vx:3,vy:2},running=false,raf=0,startTime=0,recorder=null,chunks=[];
+
+let homeBadge=null,awayBadge=null;
+let homeScore=0,awayScore=0;
+let predictedHome=1,predictedAway=1;
+let running=false,recording=false;
+let startTime=0,animationId=null;
+let goals=[];
+let players=[];
+let ball={x:360,y:640,vx:3,vy:2};
 let lastGoal=-1;
-function upload(input,callback){
- const file=$(input).files[0];if(!file)return;
- const reader=new FileReader();reader.onload=()=>callback(reader.result);reader.readAsDataURL(file);
+let recorder=null,chunks=[];
+let lastFrame=0;
+
+function loadBadge(input,callback){
+  const file=input.files&&input.files[0];
+  if(!file)return;
+  const img=new Image();
+  img.onload=()=>callback(img);
+  img.src=URL.createObjectURL(file);
 }
-$('hb').onchange=()=>upload('hb',v=>{homeBadge=v});
-$('ab').onchange=()=>upload('ab',v=>{awayBadge=v});
-function goals(strength){
- let r=Math.random(),n=r<.13?0:r<.48?1:r<.79?2:r<.94?3:4;
- return Math.max(0,Math.min(5,n+(Math.random()<.4?Math.round((strength-5)*.25):0)));
-}
+$("hb").addEventListener("change",()=>loadBadge($("hb"),img=>homeBadge=img));
+$("ab").addEventListener("change",()=>loadBadge($("ab"),img=>awayBadge=img));
+
+function clamp(n,min,max){return Math.max(min,Math.min(max,n))}
+function teamName(id){return $(id).value.trim()||"Team"}
+function strength(id){return clamp(Number($(id).value)||50,1,100)}
+
 function makePrediction(){
- home=$('home').value.trim();away=$('away').value.trim();
- if(!home||!away||home.toLowerCase()===away.toLowerCase()){alert('Enter two different teams.');return}
- homeColour=$('hc').value;awayColour=$('ac').value;
- hg=goals(Math.max(1,Math.min(10,+$('hs').value||5)));
- ag=goals(Math.max(1,Math.min(10,+$('as').value||5)));
- if(Math.random()<.65){if(+$('hs').value>+$('as').value)hg=Math.min(5,hg+1);if(+$('as').value>+$('hs').value)ag=Math.min(5,ag+1)}
- $('hn').textContent=home;$('an').textContent=away;
- $('hprev').src=homeBadge;$('aprev').src=awayBadge;
- $('forecastScore').textContent=hg+' - '+ag;
- $('forecast').classList.remove('hidden');$('game').classList.add('hidden');
+  const h=strength("hs"),a=strength("as");
+  const difference=(h-a)/28;
+  predictedHome=clamp(Math.round(1.25+difference+(Math.random()-.5)*2),0,5);
+  predictedAway=clamp(Math.round(1.15-difference+(Math.random()-.5)*2),0,5);
+  $("prediction").textContent=
+    teamName("home")+" "+predictedHome+" - "+predictedAway+" "+teamName("away");
+  $("status").textContent="Prediction ready. Start your simulated match!";
+  draw(0);
 }
-function makePlayers(){
- players=[];
- for(let i=0;i<5;i++){
-  players.push({x:150+(i%2)*100,y:250+i*160,team:0,number:i+1});
-  players.push({x:570-(i%2)*100,y:250+i*160,team:1,number:i+1});
- }
+$("predict").onclick=makePrediction;
+
+function createPlayers(){
+  players=[];
+  for(let i=0;i<5;i++){
+    players.push({
+      team:0,x:130+(i%3)*65,y:350+Math.floor(i/3)*130,
+      tx:250,ty:550,number:i+1
+    });
+    players.push({
+      team:1,x:390+(i%3)*65,y:780+Math.floor(i/3)*130,
+      tx:450,ty:700,number:i+1
+    });
+  }
 }
-function goalSchedule(){
- events=[];
- for(let i=0;i<hg;i++)events.push({minute:Math.floor(Math.random()*90)+1,team:0});
- for(let i=0;i<ag;i++)events.push({minute:Math.floor(Math.random()*90)+1,team:1});
- events.sort((a,b)=>a.minute-b.minute);
+
+function scheduleGoals(){
+  goals=[];
+  for(let i=0;i<predictedHome;i++){
+    goals.push({time:8+i*(75/Math.max(1,predictedHome)),team:0,done:false});
+  }
+  for(let i=0;i<predictedAway;i++){
+    goals.push({time:12+i*(70/Math.max(1,predictedAway)),team:1,done:false});
+  }
+  goals.sort((a,b)=>a.time-b.time);
 }
-function startGame(){
- running=false;cancelAnimationFrame(raf);minute=0;eventIndex=0;scoreH=0;scoreA=0;lastGoal=-1;
- goalSchedule();makePlayers();ball={x:360,y:640,vx:3,vy:2};
- $('hlabel').textContent=home;$('alabel').textContent=away;
- $('hgame').src=homeBadge;$('agame').src=awayBadge;
- $('liveScore').textContent='0 - 0';$('clock').textContent="0'";
- $('status').textContent='KICK OFF!';$('events').textContent='The referee starts the match!';
- $('game').classList.remove('hidden');$('game').scrollIntoView({behavior:'smooth'});
- running=true;startTime=performance.now();draw();
+
+function startMatch(){
+  if(running)return;
+  if(!$("prediction").textContent)makePrediction();
+  homeScore=0;awayScore=0;lastGoal=-1;
+  scheduleGoals();createPlayers();
+  ball={x:360,y:640,vx:4,vy:3};
+  startTime=performance.now();
+  running=true;
+  $("start").disabled=true;
+  $("status").textContent="Match underway!";
+  animate(startTime);
 }
-function drawPitch(){
- ctx.fillStyle='#176b35';ctx.fillRect(0,0,720,1280);
- for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#1b773d':'#176b35';ctx.fillRect(0,i*160,720,160)}
- ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=5;ctx.strokeRect(18,18,684,1244);
- ctx.beginPath();ctx.moveTo(360,18);ctx.lineTo(360,1262);ctx.stroke();
- ctx.beginPath();ctx.arc(360,640,105,0,Math.PI*2);ctx.stroke();
- ctx.strokeRect(190,18,340,180);ctx.strokeRect(190,1082,340,180);
- ctx.strokeRect(260,18,200,75);ctx.strokeRect(260,1187,200,75);
- ctx.fillStyle='#fff';ctx.fillRect(280,0,160,22);ctx.fillRect(280,1258,160,22);
+$("start").onclick=startMatch;
+
+function roundedRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
 }
-function draw(){
- if(!running)return;
- const elapsed=performance.now()-startTime;
- minute=Math.min(90,Math.floor(elapsed/60000*90));$('clock').textContent=minute+"'";
- while(eventIndex<events.length&&events[eventIndex].minute<=minute){
-  const e=events[eventIndex++];if(e.team===0)scoreH++;else scoreA++;
-  $('liveScore').textContent=scoreH+' - '+scoreA;$('status').textContent='⚽ GOOOOAL!';
-  $('events').textContent=e.minute+"' GOAL FOR "+(e.team===0?home:away)+"!";
-  lastGoal=performance.now();ball.x=360;ball.y=e.team===0?65:1215;
-  ball.vx=(Math.random()-.5)*8;ball.vy=e.team===0?9:-9;
- }
- if(minute===45&&$('status').textContent!=='HALF TIME'){$('status').textContent='HALF TIME';$('events').textContent='Half-time whistle!'}
- if(minute>=90){$('status').textContent='🏁 FULL TIME!';$('events').textContent='FINAL SCORE: '+home+' '+scoreH+' - '+scoreA+' '+away;running=false}
- const dt=elapsed/1000;
- players.forEach((p,i)=>{
-  let targetX=ball.x+(p.team===0?-75:75)+Math.sin(dt*1.7+i*2)*75;
-  let targetY=ball.y+(i-2)*65+Math.cos(dt*1.3+i)*70;
-  if(i%2===0){targetX=ball.x+(p.team===0?-70:70);targetY=ball.y+(i-2)*75}
-  targetX=Math.max(45,Math.min(675,targetX));targetY=Math.max(45,Math.min(1235,targetY));
-  p.x+=(targetX-p.x)*.018;p.y+=(targetY-p.y)*.018;
- });
- if(Math.random()<.045){
-  let dx=(Math.random()-.5)*200,dy=(Math.random()-.5)*200,len=Math.hypot(dx,dy)||1;
-  ball.vx=dx/len*(3+Math.random()*5);ball.vy=dy/len*(3+Math.random()*5);
- }
- ball.x+=ball.vx;ball.y+=ball.vy;ball.vx*=.985;ball.vy*=.985;
- if(ball.x<35||ball.x>685)ball.vx*=-1;if(ball.y<35||ball.y>1245)ball.vy*=-1;
- ball.x=Math.max(35,Math.min(685,ball.x));ball.y=Math.max(35,Math.min(1245,ball.y));
- drawPitch();
- players.forEach(p=>{
-  ctx.beginPath();ctx.fillStyle=p.team===0?homeColour:awayColour;ctx.arc(p.x,p.y,25,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='white';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle=p.team===0?'#fff':'#06111b';
-  ctx.font='bold 20px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number,p.x,p.y);
- });
- ctx.beginPath();ctx.fillStyle='white';ctx.arc(ball.x,ball.y,16,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.stroke();
- ctx.fillStyle='#111';ctx.beginPath();ctx.arc(ball.x,ball.y,6,0,Math.PI*2);ctx.fill();
- if(lastGoal>0&&performance.now()-lastGoal<1400){ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(80,520,560,180);ctx.fillStyle='#aaff55';ctx.font='bold 66px Arial';ctx.textAlign='center';ctx.fillText('GOOOAL!',360,630)}
- if(running)raf=requestAnimationFrame(draw);
+
+function drawBadge(img,x,y){
+  if(!img)return;
+  ctx.save();
+  ctx.beginPath();ctx.arc(x,y,32,0,Math.PI*2);ctx.clip();
+  ctx.drawImage(img,x-32,y-32,64,64);
+  ctx.restore();
+  ctx.strokeStyle="white";ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(x,y,32,0,Math.PI*2);ctx.stroke();
 }
-async function recordVideo(){
- if(!canvas.captureStream||!window.MediaRecorder){alert('Video recording is not supported in this browser. Try Chrome or a supported desktop browser.');return}
- if(!running)startGame();
- if(recorder&&recorder.state==='recording'){alert('Recording is already running.');return}
- const stream=canvas.captureStream(30);
- const mime=['video/mp4;codecs=h264','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
- if(!mime){alert('This browser does not support video export.');return}
- chunks=[];
- try{recorder=new MediaRecorder(stream,{mimeType:mime})}catch(e){alert('Could not start recording.');return}
- recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
- recorder.onstop=()=>{
-  const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='KickPredict-match.'+(mime.includes('mp4')?'mp4':'webm');a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),3000);
- };
- recorder.start();$('status').textContent='● RECORDING MATCH';
- setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop()},60000);
+
+function draw(minute){
+  const w=720,h=1280;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle="#101923";ctx.fillRect(0,0,w,h);
+
+  // Match header and scoreboard
+  ctx.fillStyle="#172431";roundedRect(25,22,670,190,24);ctx.fill();
+  ctx.fillStyle="#42e879";ctx.font="bold 30px Arial";
+  ctx.textAlign="center";ctx.fillText("KICKPREDICT",360,62);
+
+  drawBadge(homeBadge,145,135);
+  drawBadge(awayBadge,575,135);
+
+  ctx.fillStyle="white";ctx.font="bold 25px Arial";
+  ctx.fillText(teamName("home").slice(0,14),250,120);
+  ctx.fillText(teamName("away").slice(0,14),470,120);
+  ctx.font="bold 58px Arial";
+  ctx.fillText(homeScore+"  -  "+awayScore,360,165);
+  ctx.font="bold 25px Arial";ctx.fillStyle="#42e879";
+  ctx.fillText(Math.min(90,Math.floor(minute))+"' ",360,202);
+
+  // Pitch
+  const px=45,py=245,pw=630,ph=940;
+  ctx.fillStyle="#17653c";ctx.fillRect(px,py,pw,ph);
+  for(let i=0;i<10;i++){
+    if(i%2===0){
+      ctx.fillStyle="rgba(255,255,255,.045)";
+      ctx.fillRect(px,py+i*ph/10,pw,ph/10);
+    }
+  }
+  ctx.strokeStyle="rgba(255,255,255,.8)";
+  ctx.lineWidth=5;ctx.strokeRect(px,py,pw,ph);
+  ctx.beginPath();ctx.moveTo(px,py+ph/2);ctx.lineTo(px+pw,py+ph/2);ctx.stroke();
+  ctx.beginPath();ctx.arc(360,py+ph/2,90,0,Math.PI*2);ctx.stroke();
+  ctx.strokeRect(190,py,340,130);
+  ctx.strokeRect(190,py+ph-130,340,130);
+  ctx.strokeRect(275,py,170,45);
+  ctx.strokeRect(275,py+ph-45,170,45);
+  ctx.fillStyle="white";
+  ctx.beginPath();ctx.arc(360,py+ph/2,5,0,Math.PI*2);ctx.fill();
+
+  // Goals
+  ctx.fillStyle="#dce8e4";
+  ctx.fillRect(275,py-12,170,12);
+  ctx.fillRect(275,py+ph,170,12);
+
+  // Players
+  players.forEach(p=>{
+    ctx.fillStyle=p.team===0?$("hc").value:$("ac").value;
+    ctx.beginPath();ctx.arc(p.x,p.y,25,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="white";ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle="white";ctx.font="bold 19px Arial";
+    ctx.textAlign="center";ctx.fillText(p.number,p.x,p.y+7);
+  });
+
+  // Ball
+  ctx.fillStyle="white";
+  ctx.beginPath();ctx.arc(ball.x,ball.y,15,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#111";ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle="#111";
+  ctx.beginPath();ctx.arc(ball.x,ball.y,5,0,Math.PI*2);ctx.fill();
+
+  // Footer
+  ctx.fillStyle="white";ctx.font="bold 24px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("SIMULATED FOOTBALL • FOR ENTERTAINMENT",360,1230);
 }
+
+function update(minute,dt){
+  const px=65,py=255,pw=590,ph=920;
+  // Ball keeps moving and bouncing around the pitch
+  ball.x+=ball.vx*dt;
+  ball.y+=ball.vy*dt;
+  if(ball.x<px+15||ball.x>px+pw-15)ball.vx*=-1;
+  if(ball.y<py+15||ball.y>py+ph-15)ball.vy*=-1;
+  ball.x=clamp(ball.x,px+15,px+pw-15);
+  ball.y=clamp(ball.y,py+15,py+ph-15);
+  if(Math.random()<.025){
+    ball.vx+=(Math.random()-.5)*3;
+    ball.vy+=(Math.random()-.5)*3;
+    ball.vx=clamp(ball.vx,-5,5);
+    ball.vy=clamp(ball.vy,-5,5);
+  }
+
+  // Players chase the ball and move around the pitch
+  players.forEach((p,i)=>{
+    const attack=p.team===0?1:-1;
+    const offset=(i%5-2)*42;
+    p.tx=ball.x+offset+(p.team===0?25:-25);
+    p.ty=ball.y+attack*(i%2===0?65:-65);
+    p.tx=clamp(p.tx,90,630);
+    p.ty=clamp(p.ty,285,1135);
+    p.x+=(p.tx-p.x)*Math.min(1,dt*1.3);
+    p.y+=(p.ty-p.y)*Math.min(1,dt*1.3);
+  });
+
+  // Goals follow the predicted score
+  goals.forEach(g=>{
+    if(!g.done&&minute>=g.time){
+      g.done=true;
+      if(g.team===0)homeScore++;else awayScore++;
+      lastGoal=performance.now();
+      ball.x=360;
+      ball.y=g.team===0?300:1120;
+      ball.vy=g.team===0?4:-4;
+      $("status").textContent="⚽ GOAL! "+teamName(g.team===0?"home":"away")+" scores!";
+    }
+  });
+}
+
+function animate(now){
+  if(!running)return;
+  const elapsed=(now-startTime)/1000;
+  const minute=Math.min(90,elapsed*1.5);
+  const dt=Math.min(.05,(now-lastFrame)/1000||.016);
+  lastFrame=now;
+  update(minute,dt);
+  draw(minute);
+  if(elapsed>=60){
+    running=false;
+    $("start").disabled=false;
+    $("status").textContent="🏁 FULL TIME! Final score: "+homeScore+" - "+awayScore;
+    return;
+  }
+  animationId=requestAnimationFrame(animate);
+}
+
+function recordVideo(){
+  if(!canvas.captureStream||!window.MediaRecorder){
+    $("status").textContent="Video recording isn't supported by this browser. Try a desktop browser.";
+    return;
+  }
+  try{
+    const stream=canvas.captureStream(30);
+    let options={};
+    if(MediaRecorder.isTypeSupported("video/webm;codecs=vp9"))
+      options.mimeType="video/webm;codecs=vp9";
+    else if(MediaRecorder.isTypeSupported("video/webm"))
+      options.mimeType="video/webm";
+    recorder=new MediaRecorder(stream,options);
+    chunks=[];
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    recorder.onstop=()=>{
+      const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;a.download="KickPredict-match.webm";
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),10000);
+      $("status").textContent="Video saved if your browser allowed the download.";
+      $("record").disabled=false;
+      $("stop").disabled=true;
+      recording=false;
+    };
+    recorder.start();
+    recording=true;
+    $("record").disabled=true;
+    $("stop").disabled=false;
+    $("status").textContent="Recording match video...";
+  }catch(e){
+    $("status").textContent="Couldn't start recording in this browser.";
+  }
+}
+$("record").onclick=recordVideo;
+$("stop").onclick=()=>{
+  if(recorder&&recording)recorder.stop();
+};
+
+// Initial screen
+createPlayers();
+draw(0);
 </script>
 </body>
 </html>
