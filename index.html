@@ -88,11 +88,11 @@ const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const W=720,H=1280,CX=360,CY=690;
 
-// Arena physics and match timing.
 const R=245,BR=32,SPEED=520,SPIN=.75;
 const STEP=1/120,TOTAL=7200;
 const GH=Math.asin(58/R);
 const ZONE=68,A=R-BR-6,B=ZONE+BR;
+
 const DOOR_TOP={x:0,y:-R+B};
 const NET_TOP={x:0,y:-R-34};
 const DOOR_BOTTOM={x:0,y:R-B};
@@ -134,6 +134,25 @@ logo.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`
 
 $("logo").src=logo.src;
 
+function circle(x,y,r){
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,TAU);
+}
+
+function line(x1,y1,x2,y2){
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.lineTo(x2,y2);
+  ctx.stroke();
+}
+
+function text(s,x,y,font,color){
+  ctx.font=font;
+  ctx.fillStyle=color;
+  ctx.textAlign="center";
+  ctx.fillText(s,x,y);
+}
+
 function drawLogo(x,y,r,alpha=1){
   if(!logo.complete||!logo.naturalWidth)return;
   ctx.save();
@@ -156,6 +175,7 @@ for(const t of [home,away]){
   $(t.key+"Badge").onchange=e=>{
     const file=e.target.files[0];
     if(!file)return;
+
     const url=URL.createObjectURL(file);
     const img=new Image();
 
@@ -254,13 +274,10 @@ function startMatch(){
     [scorers[i],scorers[j]]=[scorers[j],scorers[i]];
   }
 
-  // Distribute goals across both halves.
+  // Convert match minutes into fixed simulation ticks.
   events=scorers.map((team,i)=>{
     const minute=7+(i+1)*76/(scorers.length+1);
-    const at=minute<=45
-      ?Math.round(minute/45*3600)
-      :Math.round(3600+(minute-45)/45*3600);
-
+    const at=Math.round(minute/90*TOTAL);
     return {team,at};
   });
 
@@ -283,19 +300,15 @@ function bounce(b,nx,ny){
   }
 }
 
-// Keep free balls inside the arena and away from both goal zones.
 function constrain(b){
   for(let iteration=0;iteration<5;iteration++){
-
     const dist=Math.hypot(b.x,b.y);
 
     if(dist>A){
       const nx=b.x/dist;
       const ny=b.y/dist;
-
       b.x=nx*A;
       b.y=ny*A;
-
       bounce(b,nx,ny);
     }
 
@@ -347,7 +360,7 @@ function collide(a,b){
   }
 }
 
-// Smooth scoring movement with a gentle curved approach.
+// A controlled, eased scoring animation.
 function updateShot(){
   const b=shot.ball;
 
@@ -377,7 +390,6 @@ function updateShot(){
     eased=k;
   }
 
-  // Add a small sideways curve as the ball approaches the goal.
   const curve=Math.sin(k*Math.PI)*shot.curve;
 
   b.x=shot.x+(p.to.x-shot.x)*eased+curve;
@@ -426,7 +438,6 @@ function step(){
     const ball=balls.find(b=>b.team===team);
 
     if(ball){
-      const goal=team===home?DOOR_TOP:DOOR_BOTTOM;
       shot={
         ball,
         phase:0,
@@ -446,7 +457,6 @@ function step(){
   }
 
   if(free.length===2)collide(...free);
-
   free.forEach(constrain);
 
   if(shot)updateShot();
@@ -458,35 +468,6 @@ function step(){
     $("startBtn").disabled=$("predictBtn").disabled=false;
     setTimeout(stopRecording,800);
   }
-}
-
-function box(x,y,w,h,r){
-  ctx.beginPath();
-  ctx.moveTo(x+r,y);
-  ctx.arcTo(x+w,y,x+w,y+h,r);
-  ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);
-  ctx.arcTo(x,y,x+w,y,r);
-  ctx.closePath();
-}
-
-function circle(x,y,r){
-  ctx.beginPath();
-  ctx.arc(x,y,r,0,TAU);
-}
-
-function line(x1,y1,x2,y2){
-  ctx.beginPath();
-  ctx.moveTo(x1,y1);
-  ctx.lineTo(x2,y2);
-  ctx.stroke();
-}
-
-function text(s,x,y,font,color){
-  ctx.font=font;
-  ctx.fillStyle=color;
-  ctx.textAlign="center";
-  ctx.fillText(s,x,y);
 }
 
 function drawBadge(team,x,y,size,alpha=1){
@@ -528,7 +509,6 @@ function drawBadge(team,x,y,size,alpha=1){
 
 function drawScene(){
   const g=ctx.createLinearGradient(0,0,0,H);
-
   g.addColorStop(0,"#101d3b");
   g.addColorStop(.55,"#071326");
   g.addColorStop(1,"#030711");
@@ -562,7 +542,6 @@ function drawScene(){
     const glow=ctx.createRadialGradient(x,295,20,x,295,190);
     glow.addColorStop(0,team.color+"66");
     glow.addColorStop(1,team.color+"00");
-
     ctx.fillStyle=glow;
     ctx.fillRect(x-190,105,380,380);
   }
@@ -589,17 +568,14 @@ function drawScene(){
   text(away.name.toUpperCase().slice(0,14),470,266,"bold 20px Arial","#fff");
 
   for(const [team,x] of [[home,275],[away,445]]){
-    const age=banner&&banner.team===team
-      ?(tick-banner.at)*STEP
-      :9;
+    const age=banner&&banner.team===team?(tick-banner.at)*STEP:9;
 
     ctx.save();
     ctx.shadowColor=team.color;
     ctx.shadowBlur=age<1?40:18;
 
     text(
-      team.score,
-      x,342,
+      team.score,x,342,
       `italic bold ${Math.round(62+26*Math.max(0,1-age))}px Arial`,
       "#fff"
     );
@@ -627,13 +603,11 @@ function drawScene(){
 
   ctx.fillStyle=fade("#8fe9ff");
   ctx.fillRect(140,1024,440,2);
-  ctx.fillRect(140,1105,440,2);
+  ctx.fillRect(140,1105,W,2);
 
   text(
     pad(Math.floor(secs/60))+":"+pad(secs%60),
-    360,1082,
-    "bold 48px Arial",
-    "#fff"
+    360,1082,"bold 48px Arial","#fff"
   );
 
   text(
@@ -641,8 +615,7 @@ function drawScene(){
     halfTime?"HALF TIME":
     running?halfLabel:
     "READY TO PLAY",
-    360,1145,
-    "bold 16px Arial",
+    360,1145,"bold 16px Arial",
     halfTime?"#ffd36a":running?"#ff8794":"#9eb4d4"
   );
 }
@@ -683,10 +656,36 @@ function drawGoal(side){
 }
 
 function drawArena(){
-  ctx.save();
-
   const rotation=tick*STEP*SPIN;
 
+  // Coloured glow outside the arena when a team scores.
+  if(banner){
+    const age=(tick-banner.at)*STEP;
+    const fadeAmount=Math.max(0,1-age/3.2);
+
+    if(fadeAmount>0){
+      ctx.save();
+
+      const glow=ctx.createRadialGradient(
+        CX,CY,R*.72,
+        CX,CY,R+75
+      );
+
+      glow.addColorStop(0,"rgba(0,0,0,0)");
+      glow.addColorStop(.65,banner.team.color+"00");
+      glow.addColorStop(.85,banner.team.color+"66");
+      glow.addColorStop(1,banner.team.color+"00");
+
+      ctx.globalAlpha=fadeAmount;
+      ctx.fillStyle=glow;
+      circle(CX,CY,R+85);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  ctx.save();
   ctx.translate(CX,CY);
   ctx.rotate(rotation);
 
@@ -698,20 +697,21 @@ function drawArena(){
   ctx.clip();
 
   ctx.fillStyle="rgba(255,255,255,.045)";
-
   for(let i=-R;i<R;i+=82){
     ctx.fillRect(i,-R,41,R*2);
   }
 
   ctx.restore();
 
-  const hot=banner&&tick-banner.at<3.2/STEP;
+  const age=banner?(tick-banner.at)*STEP:99;
+  const hot=age<3.2;
 
   ctx.shadowColor=hot?banner.team.color:"#31cfff";
+  ctx.strokeStyle=hot?banner.team.color:"#31cfff";
   ctx.lineWidth=10;
-  ctx.shadowBlur=28;
+  ctx.shadowBlur=hot?45:28;
 
-  // Two actual gaps in the circular rim, one for each goal.
+  // Two openings in the rim for the goals.
   ctx.beginPath();
   ctx.arc(0,0,R,-Math.PI/2+GH,Math.PI/2-GH);
   ctx.stroke();
@@ -730,13 +730,13 @@ function drawArena(){
   circle(0,0,85);
   ctx.stroke();
 
+  // Arena markings, leaving both goal areas clear.
   for(let i=0;i<24;i++){
     const a=i*TAU/24;
     const c=Math.cos(a);
     const s=Math.sin(a);
 
-    // Keep markings clear of both goal openings.
-    if((Math.abs(c)<.3&&s<0)||(Math.abs(c)<.3&&s>0))continue;
+    if(Math.abs(c)<.3)continue;
 
     ctx.strokeStyle=i%2?"#39cfff":"#e0fbff";
     ctx.lineWidth=i%2?2:5;
@@ -750,21 +750,12 @@ function drawArena(){
   drawGoal(1);
   drawGoal(-1);
 
-  // Protected zones around both goals.
-  ctx.setLineDash([9,9]);
-  ctx.lineWidth=3;
-  ctx.strokeStyle="rgba(255,211,106,.7)";
+  // No visible yellow dotted goal markings.
+  // Invisible goal collision protection remains active in constrain().
 
-  for(const side of [-1,1]){
-    ctx.beginPath();
-    ctx.arc(0,-side*R,ZONE,.31,Math.PI-.31);
-    ctx.stroke();
-  }
-
-  ctx.setLineDash([]);
   ctx.restore();
 
-  // Rotate ball positions with the arena, but keep badges upright.
+  // Balls rotate with the arena, while badges stay upright.
   const c=Math.cos(rotation);
   const s=Math.sin(rotation);
 
@@ -825,12 +816,9 @@ function drawBanner(){
   ctx.fillRect(0,510,W,110);
 
   text("GOOOOOAL!",360,578,"italic bold 62px Arial","#07101e");
-
   text(
     "GOAL FOR "+banner.team.name.toUpperCase(),
-    360,610,
-    "bold 22px Arial",
-    "#07101e"
+    360,610,"bold 22px Arial","#07101e"
   );
 }
 
@@ -842,7 +830,6 @@ function draw(){
 
 function loop(now){
   if(running){
-
     if(halfTime){
       if(now>=halfTimeUntil){
         halfTime=false;
@@ -855,9 +842,7 @@ function loop(now){
 
       while(running&&!halfTime&&acc>=STEP){
         step();
-
         if(halfTime)break;
-
         acc-=STEP;
       }
     }
@@ -872,7 +857,6 @@ document.addEventListener("visibilitychange",()=>{
   last=performance.now();
 });
 
-// Video export.
 function stopRecording(){
   if(recorder&&recorder.state!=="inactive"){
     recorder.stop();
