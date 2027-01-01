@@ -40,6 +40,7 @@ canvas{display:block;width:100%;max-width:430px;height:auto;margin:12px auto;bor
 <div><label>Team colour</label><input id="hc" type="color" value="#f04444"></div>
 <div><label>Team badge</label><input id="hb" type="file" accept="image/*"></div>
 </div>
+
 <h3>✈️ Away team</h3>
 <label>Team name</label>
 <input id="away" type="text" value="Away FC">
@@ -86,13 +87,12 @@ let currentAction=null;
 let lastIdlePass=0;
 let idleFrom=0,idleTo=1;
 let trail=[];
-let audioContext=null;
 
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
-function teamName(id){return $(id).value.trim()||"Team"}
-function strength(id){return clamp(Number($(id).value)||50,1,100)}
 function mix(a,b,t){return a+(b-a)*clamp(t,0,1)}
 function ease(t){return t*t*(3-2*t)}
+function teamName(id){return $(id).value.trim()||"Team"}
+function strength(id){return clamp(Number($(id).value)||50,1,100)}
 
 function loadBadge(input,callback){
   const file=input.files&&input.files[0];
@@ -115,7 +115,7 @@ function predict(){
 }
 $("predict").onclick=()=>{if(!running)predict()};
 
-// Fixed five-a-side formations. Players remain in their positions.
+// Fixed formations: five players per team.
 function makePlayers(){
   players=[];
   const home=[
@@ -129,6 +129,7 @@ function makePlayers(){
     players.push({team:1,num:i+1,x:away[i][0],y:away[i][1],phase:i*.8+1,flash:0});
   }
 }
+
 function playerAt(team,num){
   return players.findIndex(p=>p.team===team&&p.num===num);
 }
@@ -149,31 +150,18 @@ function makeEvents(){
   events.sort((a,b)=>a.time-b.time);
 }
 
-// Build a passing combination ending in a shot.
 function makeAttack(event,elapsed){
   const team=event.team;
-  const attack=team===0?-1:1;
-  const positions=[2,3,4,2]; // players in the passing move
+  const positions=[2,3,4,2];
   const points=positions.map(num=>{
     const p=players[playerAt(team,num)];
     return {x:p.x,y:p.y};
   });
   const goal={x:360,y:team===0?T-3:B+3};
-  const start=elapsed;
-  const duration=5;
   currentAction={
-    team,start,duration,points,goal,
-    phase:"passing",scorer:event
+    team,start:elapsed,duration:5,points,goal,scorer:event
   };
   $("status").textContent="⚽ "+teamName(team===0?"home":"away")+" building an attack...";
-}
-
-function quadratic(a,b,c,t){
-  const u=1-t;
-  return {
-    x:u*u*a.x+2*u*t*b.x+t*t*c.x,
-    y:u*u*a.y+2*u*t*b.y+t*t*c.y
-  };
 }
 
 function updateAttack(elapsed){
@@ -183,8 +171,7 @@ function updateAttack(elapsed){
   const segments=4;
   const scaled=progress*segments;
   const segment=Math.min(segments-1,Math.floor(scaled));
-  const local=scaled-segment;
-  const t=ease(local);
+  const t=ease(scaled-segment);
 
   let from,to;
   if(segment<3){
@@ -195,29 +182,26 @@ function updateAttack(elapsed){
     to=a.goal;
   }
 
-  // Ball arcs slightly during each pass and shot.
   const height=segment===3?75:25;
-  const x=mix(from.x,to.x,t);
-  const y=mix(from.y,to.y,t)-Math.sin(t*Math.PI)*height;
-  ball.x=x;
-  ball.y=y;
+  ball.x=mix(from.x,to.x,t);
+  ball.y=mix(from.y,to.y,t)-Math.sin(t*Math.PI)*height;
   ball.height=Math.sin(t*Math.PI)*height;
 
-  // Highlight the player receiving the pass.
   players.forEach(p=>p.flash=0);
   if(segment<3){
-    const receiving=a.points[segment+1];
-    const index=playerAt(a.team,segment===2?2:segment+3);
-    if(players[index])players[index].flash=1;
+    const receiver=players[playerAt(a.team,[3,4,2][segment])];
+    if(receiver)receiver.flash=1;
   }
 
   if(progress>=1&&!a.scorer.done){
     a.scorer.done=true;
     if(a.team===0)homeScore++;else awayScore++;
-    celebrationUntil=performance.now()+2200;
-    celebrationText="GOAL! "+teamName(a.team===0?"home":"away")+"!";
+
+    celebrationUntil=performance.now()+3200;
+    celebrationText="GOAL FOR "+teamName(a.team===0?"home":"away")+"!";
     goalFlash=1;
     $("status").textContent="🥅 "+celebrationText;
+
     currentAction=null;
     ball.x=360;ball.y=710;ball.height=0;
     trail=[];
@@ -225,15 +209,13 @@ function updateAttack(elapsed){
 }
 
 function idlePassing(elapsed){
-  // Between goal attacks, keep the ball circulating between players.
   if(elapsed-lastIdlePass>2.4){
     const team=Math.floor(elapsed/5)%2;
     const options=[2,3,4];
     idleFrom=playerAt(team,options[Math.floor(Math.random()*options.length)]);
     idleTo=playerAt(team,options[Math.floor(Math.random()*options.length)]);
-    if(idleFrom===idleTo)idleTo=playerAt(team,options[(options.indexOf(options[0])+1)%3]);
+    if(idleFrom===idleTo)idleTo=playerAt(team,3);
     lastIdlePass=elapsed;
-    ball.passStart=elapsed;
   }
   const from=players[idleFrom]||players[2];
   const to=players[idleTo]||players[4];
@@ -251,13 +233,11 @@ function drawStadium(now){
   ctx.fillStyle=sky;
   ctx.fillRect(0,0,W,300);
 
-  // Glowing stadium roof.
   ctx.fillStyle="#080d19";
   ctx.fillRect(0,0,W,27);
   ctx.fillStyle="#263c61";
   ctx.fillRect(0,220,W,35);
 
-  // Tiered stands and crowd.
   for(let row=0;row<5;row++){
     const y=65+row*33;
     ctx.fillStyle=["#172a49","#22385a","#172c4b","#263d5c","#182c48"][row];
@@ -271,7 +251,6 @@ function drawStadium(now){
   }
   ctx.globalAlpha=1;
 
-  // Floodlights with beams.
   [48,672].forEach((x,i)=>{
     ctx.fillStyle="#dceaff";
     ctx.fillRect(x-5,38,10,170);
@@ -279,8 +258,9 @@ function drawStadium(now){
     ctx.beginPath();
     ctx.moveTo(x-5,45);
     ctx.lineTo(i===0?150:570,300);
-    ctx.lineTo(i===0?360:360,300);
+    ctx.lineTo(360,300);
     ctx.closePath();ctx.fill();
+
     ctx.shadowColor="#c9e6ff";
     ctx.shadowBlur=25;
     ctx.fillStyle="#fff5d1";
@@ -288,7 +268,6 @@ function drawStadium(now){
     ctx.shadowBlur=0;
   });
 
-  // Animated electronic advertising boards.
   const messages=["KICKPREDICT","MATCH NIGHT","PREDICT • PLAY • SHARE"];
   const message=messages[Math.floor(now/2200)%messages.length];
   ctx.fillStyle="#071321";
@@ -315,7 +294,6 @@ function drawPitch(){
     }
   }
 
-  // Glowing touchlines.
   ctx.save();
   ctx.shadowColor="#b9ffd2";
   ctx.shadowBlur=12;
@@ -330,7 +308,6 @@ function drawPitch(){
   ctx.strokeRect(275,B-45,170,45);
   ctx.restore();
 
-  // Nets.
   ctx.fillStyle="#e9f3ff";
   ctx.fillRect(275,T-12,170,12);
   ctx.fillRect(275,B,170,12);
@@ -357,61 +334,62 @@ function drawScoreboard(minute){
   ctx.beginPath();ctx.roundRect(24,15,672,205,20);ctx.fill();
   ctx.strokeStyle="rgba(74,255,165,.55)";
   ctx.lineWidth=2;ctx.stroke();
+
   ctx.fillStyle="#4aff9e";
   ctx.font="bold 27px Arial";ctx.textAlign="center";
   ctx.shadowColor="#2cff9b";ctx.shadowBlur=12;
   ctx.fillText("KICKPREDICT • LIVE ARENA",360,52);
   ctx.shadowBlur=0;
+
   drawBadge(homeBadge,110,128);
   drawBadge(awayBadge,610,128);
+
   ctx.fillStyle="white";ctx.font="bold 21px Arial";
   ctx.fillText(teamName("home").slice(0,14),245,111);
   ctx.fillText(teamName("away").slice(0,14),475,111);
+
   ctx.font="bold 59px Arial";
   ctx.fillText(homeScore+"  -  "+awayScore,360,155);
+
   ctx.fillStyle="#4aff9e";ctx.font="bold 23px Arial";
   ctx.fillText(Math.floor(minute)+"'",360,195);
 }
 
+// Smaller footballers, with more visible space between them.
 function drawPlayer(p,now){
-  const scale=.88+(p.y-T)/(B-T)*.16;
+  const scale=.62+(p.y-T)/(B-T)*.10;
   ctx.save();
   ctx.translate(p.x,p.y);
   ctx.scale(scale,scale);
 
-  // Shadow.
   ctx.fillStyle="rgba(0,0,0,.4)";
   ctx.beginPath();ctx.ellipse(0,19,25,10,0,0,Math.PI*2);ctx.fill();
 
-  // Receiving pulse.
   if(p.flash){
     ctx.strokeStyle="rgba(255,255,255,.8)";
     ctx.lineWidth=3;
     ctx.beginPath();ctx.arc(0,0,34+Math.sin(now/70)*5,0,Math.PI*2);ctx.stroke();
   }
 
-  // Footballer body.
   const colour=p.team===0?$("hc").value:$("ac").value;
   ctx.fillStyle=colour;
   ctx.beginPath();ctx.ellipse(0,-5,17,23,0,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle="rgba(255,255,255,.85)";
   ctx.lineWidth=2;ctx.stroke();
 
-  // Shirt number.
   ctx.fillStyle="white";ctx.font="bold 15px Arial";ctx.textAlign="center";
   ctx.fillText(p.num===1?"GK":p.num,0,0);
 
-  // Head.
   ctx.fillStyle="#e8b994";
   ctx.beginPath();ctx.arc(0,-34,11,0,Math.PI*2);ctx.fill();
   ctx.fillStyle="#34251e";
   ctx.beginPath();ctx.arc(0,-39,10,Math.PI,Math.PI*2);ctx.fill();
 
-  // Legs.
   const leg=Math.sin(now/200+p.phase)*2;
   ctx.strokeStyle="#252a34";ctx.lineWidth=8;ctx.lineCap="round";
   ctx.beginPath();ctx.moveTo(-7,12);ctx.lineTo(-10+leg,28);ctx.stroke();
   ctx.beginPath();ctx.moveTo(7,12);ctx.lineTo(10-leg,28);ctx.stroke();
+
   ctx.strokeStyle="#f5f5f5";ctx.lineWidth=5;
   ctx.beginPath();ctx.moveTo(-10+leg,28);ctx.lineTo(-18+leg,30);ctx.stroke();
   ctx.beginPath();ctx.moveTo(10-leg,28);ctx.lineTo(18-leg,30);ctx.stroke();
@@ -420,7 +398,6 @@ function drawPlayer(p,now){
 }
 
 function drawBall(){
-  // Ball trail.
   trail.forEach((p,i)=>{
     ctx.globalAlpha=(i/trail.length)*.28;
     ctx.fillStyle="white";
@@ -431,35 +408,64 @@ function drawBall(){
   const height=ball.height||0;
   ctx.fillStyle="rgba(0,0,0,.35)";
   ctx.beginPath();ctx.ellipse(ball.x,ball.y+10,13,6,0,0,Math.PI*2);ctx.fill();
+
   ctx.fillStyle="#fff";
   ctx.shadowColor="#ffffff";ctx.shadowBlur=height>15?12:3;
   ctx.beginPath();ctx.arc(ball.x,ball.y-height,14,0,Math.PI*2);ctx.fill();
   ctx.shadowBlur=0;
   ctx.strokeStyle="#252525";ctx.lineWidth=2;ctx.stroke();
+
   ctx.fillStyle="#202020";
   ctx.beginPath();ctx.arc(ball.x,ball.y-height,4,0,Math.PI*2);ctx.fill();
 }
 
+// Scrolling goal banner.
 function drawGoalEffect(now){
   if(now>celebrationUntil)return;
-  const fade=clamp((celebrationUntil-now)/500,0,1);
-  ctx.fillStyle="rgba(0,0,0,.72)";
-  ctx.beginPath();ctx.roundRect(65,520,590,170,20);ctx.fill();
-  ctx.fillStyle="#ffe45b";
-  ctx.shadowColor="#ffb900";ctx.shadowBlur=25;
-  ctx.font="bold 65px Arial";ctx.textAlign="center";
-  ctx.fillText("⚽ GOAL!",360,590);
-  ctx.shadowBlur=0;
-  ctx.fillStyle="white";ctx.font="bold 24px Arial";
-  ctx.fillText(celebrationText,360,642);
-  ctx.globalAlpha=fade;
-  for(let i=0;i<35;i++){
-    const x=80+(i*73)%560;
-    const y=480+Math.abs(Math.sin(now/100+i*3))*220;
-    ctx.fillStyle=["#ffdb50","#4aff9e","#ff6262","#ffffff"][i%4];
-    ctx.fillRect(x,y,7,12);
+
+  const elapsed=3200-(celebrationUntil-now);
+  const progress=clamp(elapsed/3200,0,1);
+
+  let bannerX;
+  if(progress<.22){
+    bannerX=mix(-760,0,ease(progress/.22));
+  }else if(progress<.72){
+    bannerX=0;
+  }else{
+    bannerX=mix(0,760,ease((progress-.72)/.28));
   }
-  ctx.globalAlpha=1;
+
+  ctx.save();
+  ctx.translate(bannerX,0);
+
+  const gradient=ctx.createLinearGradient(0,0,720,0);
+  gradient.addColorStop(0,"#ff8a00");
+  gradient.addColorStop(.5,"#ffdb35");
+  gradient.addColorStop(1,"#ff8a00");
+
+  ctx.shadowColor="#ffdf43";
+  ctx.shadowBlur=30;
+  ctx.fillStyle=gradient;
+  ctx.fillRect(0,520,720,145);
+  ctx.shadowBlur=0;
+
+  ctx.fillStyle="#111827";
+  ctx.font="bold 64px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("GOOOOAL!",360,585);
+
+  ctx.font="bold 27px Arial";
+  ctx.fillText(celebrationText,360,630);
+
+  ctx.restore();
+
+  // Sparks and confetti.
+  for(let i=0;i<30;i++){
+    const x=(i*97+elapsed*1.8)%720;
+    const y=480+Math.abs(Math.sin(elapsed/130+i*2))*230;
+    ctx.fillStyle=["#ffdb50","#4aff9e","#ff6262","#ffffff"][i%4];
+    ctx.fillRect(x,y,6,10);
+  }
 }
 
 function draw(minute,now){
@@ -467,8 +473,9 @@ function draw(minute,now){
   ctx.fillStyle="#080d19";ctx.fillRect(0,0,W,H);
   drawStadium(now);
   drawPitch();
-  // Players remain fixed in their positions.
+
   [...players].sort((a,b)=>a.y-b.y).forEach(p=>drawPlayer(p,now));
+
   drawBall();
   drawScoreboard(minute);
   drawGoalEffect(now);
@@ -492,26 +499,29 @@ function startMatch(){
   idleTo=playerAt(0,3);
   trail=[];
   celebrationUntil=0;
-  goalFlash=0;
+
   startTime=performance.now();
   lastFrame=startTime;
   running=true;
+
   $("start").disabled=true;
   $("record").disabled=false;
   $("status").textContent="🏟️ KICK-OFF! Welcome to the arena!";
+
   requestAnimationFrame(animate);
 }
 
 function animate(now){
   if(!running)return;
+
   const elapsed=(now-startTime)/1000;
   const minute=Math.min(90,elapsed*1.5);
 
-  // Update ball trail.
   trail.push({x:ball.x,y:ball.y-(ball.height||0)});
   if(trail.length>8)trail.shift();
 
   const event=events.find(e=>!e.done&&elapsed>=e.time-5);
+
   if(event){
     if(!currentAction)makeAttack(event,elapsed);
     updateAttack(elapsed);
@@ -528,10 +538,12 @@ function animate(now){
     awayScore=predictedAway;
     ball.height=0;
     draw(90,now);
+
     $("start").disabled=false;
     $("status").textContent="🏁 FULL TIME! "+teamName("home")+" "+homeScore+" - "+awayScore+" "+teamName("away");
     return;
   }
+
   lastFrame=now;
   requestAnimationFrame(animate);
 }
@@ -543,28 +555,40 @@ $("record").onclick=()=>{
     $("status").textContent="Video recording isn't supported in this browser.";
     return;
   }
+
   try{
     const stream=canvas.captureStream(30);
     let options={};
+
     if(MediaRecorder.isTypeSupported("video/webm;codecs=vp9"))
       options.mimeType="video/webm;codecs=vp9";
     else if(MediaRecorder.isTypeSupported("video/webm"))
       options.mimeType="video/webm";
+
     recorder=new MediaRecorder(stream,options);
     chunks=[];
-    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+
+    recorder.ondataavailable=e=>{
+      if(e.data.size)chunks.push(e.data);
+    };
+
     recorder.onstop=()=>{
       const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
       const url=URL.createObjectURL(blob);
       const a=document.createElement("a");
-      a.href=url;a.download="KickPredict-match.webm";
-      document.body.appendChild(a);a.click();a.remove();
+      a.href=url;
+      a.download="KickPredict-match.webm";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
       setTimeout(()=>URL.revokeObjectURL(url),10000);
       $("status").textContent="Recording finished. Check your downloads.";
       $("record").disabled=false;
       $("stop").disabled=true;
       recording=false;
     };
+
     recorder.start();
     recording=true;
     $("record").disabled=true;
@@ -579,7 +603,6 @@ $("stop").onclick=()=>{
   if(recorder&&recording)recorder.stop();
 };
 
-// Initial arena screen.
 makePlayers();
 draw(0,performance.now());
 </script>
