@@ -256,11 +256,12 @@ function makePrediction(){
   draw();
 }
 
-function startMatch(){
+function startMatch(skipRecordingStop=false){
   if(!predicted)makePrediction();
   if(!predicted)return;
 
-  stopRecording();
+  if(!skipRecordingStop)stopRecording();
+
   readTeams();
   resetMatch();
 
@@ -858,7 +859,7 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 function stopRecording(){
-  if(recorder&&recorder.state!=="inactive"){
+  if(recorder && recorder.state==="recording"){
     recorder.stop();
   }
 }
@@ -866,6 +867,7 @@ function stopRecording(){
 $("exportBtn").onclick=()=>{
   const button=$("exportBtn");
 
+  // Save the completed recording.
   if(video){
     const a=document.createElement("a");
     const url=URL.createObjectURL(video.blob);
@@ -877,61 +879,100 @@ $("exportBtn").onclick=()=>{
     a.click();
     a.remove();
 
-    setTimeout(()=>URL.revokeObjectURL(url),10000);
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
 
     video=null;
     button.textContent="EXPORT VIDEO";
     return;
   }
 
-  if(!canvas.captureStream||!window.MediaRecorder){
-    alert("Video export is not supported by this browser.");
+  if(!canvas.captureStream || !window.MediaRecorder){
+    alert("Video recording is not supported by this browser.");
     return;
   }
 
   if(running){
-    alert("Wait for full time, then tap Export Video.");
+    alert("Wait until the current match finishes.");
     return;
   }
 
-  if(recorder&&recorder.state==="recording")return;
+  if(recorder && recorder.state!=="inactive"){
+    return;
+  }
 
   try{
-    const type=[
+    const types=[
       "video/mp4",
+      "video/mp4;codecs=avc1",
       "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
       "video/webm"
-    ].find(t=>MediaRecorder.isTypeSupported(t));
+    ];
 
+    const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+
+    if(!type){
+      alert("This browser cannot record a supported video format.");
+      return;
+    }
+
+    const stream=canvas.captureStream(30);
+
+    recorder=new MediaRecorder(stream,{
+      mimeType:type,
+      videoBitsPerSecond:8000000
+    });
+
+    const activeRecorder=recorder;
     const chunks=[];
 
-    recorder=new MediaRecorder(
-      canvas.captureStream(30),
-      type?{mimeType:type}:{}
-    );
-
-    recorder.ondataavailable=e=>{
-      if(e.data.size)chunks.push(e.data);
+    activeRecorder.ondataavailable=e=>{
+      if(e.data && e.data.size>0){
+        chunks.push(e.data);
+      }
     };
 
-    recorder.onstop=()=>{
-      const mime=recorder.mimeType||type||"video/mp4";
+    activeRecorder.onerror=()=>{
+      alert("Recording failed. Please try again.");
+      button.textContent="EXPORT VIDEO";
+    };
+
+    activeRecorder.onstop=()=>{
+      const mime=activeRecorder.mimeType || type;
+      const blob=new Blob(chunks,{type:mime});
+
+      if(blob.size===0){
+        alert("The recording was empty. Please try again.");
+        button.textContent="EXPORT VIDEO";
+        return;
+      }
+
+      const extension=mime.includes("mp4")?"mp4":"webm";
 
       video={
-        blob:new Blob(chunks,{type:mime}),
-        name:"KickPredict-match."+(mime.includes("mp4")?"mp4":"webm")
+        blob,
+        name:"KickPredict-match."+extension
       };
 
+      stream.getTracks().forEach(track=>track.stop());
+
       button.textContent="SAVE VIDEO";
+      $("status").textContent=
+        "Recording ready! Tap SAVE VIDEO to download.";
     };
 
-    startMatch();
-    recorder.start();
+    // Start recording BEFORE starting the match.
+    activeRecorder.start(1000);
 
     button.textContent="RECORDING...";
+    $("status").textContent="Recording your KickPredict match...";
+
+    startMatch(true);
+
   }catch(e){
     recorder=null;
-    alert("Your browser could not start video recording.");
+    button.textContent="EXPORT VIDEO";
+    alert("Could not start recording: "+e.message);
   }
 };
 
