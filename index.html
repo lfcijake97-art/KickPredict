@@ -9,27 +9,27 @@
 *{box-sizing:border-box}
 body{margin:0;padding:14px;background:#080d19;color:white;font-family:Arial,sans-serif}
 .app{max-width:650px;margin:auto}
-h1{text-align:center;font-size:34px;margin:5px 0}
+h1{text-align:center;font-size:34px;margin:5px 0;font-style:italic;letter-spacing:1px;background:linear-gradient(90deg,#31cfff,#14d99a,#ffd36a);-webkit-background-clip:text;background-clip:text;color:transparent}
 .sub{text-align:center;color:#aab8d0;margin:0 0 18px}
-.panel{background:#151e30;border:1px solid #293954;border-radius:16px;padding:15px;margin-bottom:14px}
+.panel{background:linear-gradient(160deg,#1b2844ee,#0f1728ee);border:1px solid #293954;border-radius:16px;padding:15px;margin-bottom:14px;box-shadow:0 10px 30px #0008,inset 0 1px #ffffff18}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid>div{min-width:0}
 label{display:block;font-size:13px;color:#b8c6df;margin:10px 0 5px}
 input{width:100%;padding:11px;border-radius:9px;border:1px solid #40516e;background:#0b1322;color:white;font-size:16px}
 input[type=file]{font-size:12px}
-button{border:0;border-radius:10px;padding:13px;font-weight:bold;font-size:15px;width:100%;margin-top:9px;background:#263753;color:white}
-#predictBtn{background:#14d99a;color:#06150f}
+button{border:0;border-radius:10px;padding:13px;font-weight:bold;font-size:15px;width:100%;margin-top:9px;background:linear-gradient(#324a70,#223352);color:white;box-shadow:0 4px 14px #0006}
+#predictBtn,#startBtn{background:linear-gradient(90deg,#14d99a,#31cfff);color:#06150f}
 button:disabled{opacity:.4}
 #prediction{text-align:center;font-size:20px;font-weight:bold;margin-top:14px}
 #status,.small{text-align:center;color:#a9b9d4;font-size:13px;margin-top:7px}
-canvas{width:100%;height:auto;display:block;margin-bottom:14px;border-radius:18px;border:1px solid #34445f}
+canvas{width:100%;height:auto;display:block;margin-bottom:14px;border-radius:18px;border:1px solid #34445f;box-shadow:0 0 34px #31cfff44}
 body{background:radial-gradient(circle at 50% 0,#1d3766,#080d19 55%) fixed #080d19}
 #logo{display:block;width:96px;height:96px;margin:4px auto;border-radius:50%;box-shadow:0 0 30px #31cfff88}
-h1{font-style:italic;letter-spacing:1px;background:linear-gradient(90deg,#31cfff,#14d99a,#ffd36a);-webkit-background-clip:text;background-clip:text;color:transparent}
-.panel{background:linear-gradient(160deg,#1b2844ee,#0f1728ee);box-shadow:0 10px 30px #0008,inset 0 1px #ffffff18}
-button{background:linear-gradient(#324a70,#223352);box-shadow:0 4px 14px #0006}
-#predictBtn,#startBtn{background:linear-gradient(90deg,#14d99a,#31cfff);color:#06150f}
-canvas{box-shadow:0 0 34px #31cfff44}
+#scorerPanel h2{text-align:center;color:#31cfff;font-style:italic;margin:0 0 8px}
+#scorerPanel button{font-size:12px;padding:11px 5px}
+#scorerList{color:#fff;font-size:14px;text-align:center;line-height:1.8;white-space:pre-line;margin-top:12px}
+#finishVideoBtn{background:linear-gradient(90deg,#ffd36a,#ff9b45);color:#211300}
+@media(max-width:380px){body{padding:8px}.panel{padding:11px}.grid{gap:8px}}
 </style>
 </head>
 <body>
@@ -72,6 +72,35 @@ canvas{box-shadow:0 0 34px #31cfff44}
 
 <canvas id="match" width="720" height="1280"></canvas>
 
+<div class="panel" id="scorerPanel" style="display:none">
+  <h2>FULL-TIME SCORERS</h2>
+  <p class="small">Enter the goalscorers and the minute each goal was scored.</p>
+
+  <div class="grid">
+    <div>
+      <b id="homeScorerTitle">HOME SCORERS</b>
+      <label>Player name</label>
+      <input id="homeScorerName" placeholder="e.g. Salah" maxlength="24">
+      <label>Goal minute</label>
+      <input id="homeScorerMinute" type="number" min="1" max="90" placeholder="e.g. 23">
+      <button id="addHomeScorer">ADD HOME SCORER</button>
+    </div>
+    <div>
+      <b id="awayScorerTitle">AWAY SCORERS</b>
+      <label>Player name</label>
+      <input id="awayScorerName" placeholder="e.g. Haaland" maxlength="24">
+      <label>Goal minute</label>
+      <input id="awayScorerMinute" type="number" min="1" max="90" placeholder="e.g. 54">
+      <button id="addAwayScorer">ADD AWAY SCORER</button>
+    </div>
+  </div>
+
+  <div id="scorerStatus" class="small">Add the scorers for this match.</div>
+  <div id="scorerList">No scorers added yet.</div>
+  <button id="finishVideoBtn">FINISH VIDEO</button>
+  <p class="small">When you're happy with the scorers, tap FINISH VIDEO to prepare your recording.</p>
+</div>
+
 <div class="panel">
   <div class="grid">
     <button id="restartBtn">RESTART MATCH</button>
@@ -108,6 +137,7 @@ let predicted=null,running=false,finished=false;
 let tick=0,acc=0,last=0,balls=[],events=[],next=0,shot=null,banner=null;
 let halfTime=false,halfTimeUntil=0,halfTimePlayed=false;
 let recorder=null,video=null;
+let scorers=[];
 
 const logo=new Image();
 logo.onload=()=>draw();
@@ -224,6 +254,11 @@ function makeBalls(){
 }
 
 function resetMatch(){
+  scorers=[];
+  $("scorerPanel").style.display="none";
+  $("scorerList").textContent="No scorers added yet.";
+  $("scorerStatus").textContent="Add the scorers for this match.";
+
   home.score=away.score=0;
   tick=acc=next=0;
   shot=banner=null;
@@ -265,19 +300,19 @@ function startMatch(skipRecordingStop=false){
   readTeams();
   resetMatch();
 
-  const scorers=[
+  const scorersForMatch=[
     ...Array(predicted[0]).fill(home),
     ...Array(predicted[1]).fill(away)
   ];
 
-  for(let i=scorers.length-1;i>0;i--){
+  for(let i=scorersForMatch.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
-    [scorers[i],scorers[j]]=[scorers[j],scorers[i]];
+    [scorersForMatch[i],scorersForMatch[j]]=
+      [scorersForMatch[j],scorersForMatch[i]];
   }
 
-  // Convert match minutes into fixed simulation ticks.
-  events=scorers.map((team,i)=>{
-    const minute=7+(i+1)*76/(scorers.length+1);
+  events=scorersForMatch.map((team,i)=>{
+    const minute=7+(i+1)*76/(scorersForMatch.length+1);
     const at=Math.round(minute/90*TOTAL);
     return {team,at};
   });
@@ -361,7 +396,6 @@ function collide(a,b){
   }
 }
 
-// A controlled, eased scoring animation.
 function updateShot(){
   const b=shot.ball;
 
@@ -467,7 +501,15 @@ function step(){
     finished=true;
     $("status").textContent="FULL TIME!";
     $("startBtn").disabled=$("predictBtn").disabled=false;
-    setTimeout(stopRecording,800);
+
+    $("scorerPanel").style.display="block";
+    $("homeScorerTitle").textContent=home.name+" SCORERS";
+    $("awayScorerTitle").textContent=away.name+" SCORERS";
+
+    renderScorers();
+
+    // Keep recording until the user has entered the scorers
+    // and presses FINISH VIDEO.
   }
 }
 
@@ -621,25 +663,25 @@ function drawScene(){
   );
 }
 
-// Central watermark, kept horizontal while the arena rotates.
+// Subtle central watermark: smaller, lighter and less prominent.
 function drawWatermark(){
   ctx.save();
 
-  ctx.globalAlpha=0.68;
+  ctx.globalAlpha=0.20;
   ctx.translate(CX,CY);
 
-  ctx.font="italic bold 27px Arial";
+  ctx.font="italic bold 23px Arial";
   ctx.textAlign="center";
   ctx.textBaseline="middle";
   ctx.lineJoin="round";
 
-  ctx.lineWidth=7;
-  ctx.strokeStyle="rgba(0,0,0,.8)";
+  ctx.lineWidth=4;
+  ctx.strokeStyle="rgba(0,0,0,.45)";
   ctx.strokeText("@KickPredict7",0,0);
 
   ctx.fillStyle="#ffffff";
   ctx.shadowColor="#31cfff";
-  ctx.shadowBlur=12;
+  ctx.shadowBlur=3;
   ctx.fillText("@KickPredict7",0,0);
 
   ctx.restore();
@@ -683,7 +725,6 @@ function drawGoal(side){
 function drawArena(){
   const rotation=tick*STEP*SPIN;
 
-  // Coloured glow outside the arena when a team scores.
   if(banner){
     const age=(tick-banner.at)*STEP;
     const fadeAmount=Math.max(0,1-age/3.2);
@@ -736,7 +777,6 @@ function drawArena(){
   ctx.lineWidth=10;
   ctx.shadowBlur=hot?45:28;
 
-  // Two openings in the rim for the goals.
   ctx.beginPath();
   ctx.arc(0,0,R,-Math.PI/2+GH,Math.PI/2-GH);
   ctx.stroke();
@@ -755,7 +795,6 @@ function drawArena(){
   circle(0,0,85);
   ctx.stroke();
 
-  // Arena markings, leaving both goal areas clear.
   for(let i=0;i<24;i++){
     const a=i*TAU/24;
     const c=Math.cos(a);
@@ -775,12 +814,8 @@ function drawArena(){
   drawGoal(1);
   drawGoal(-1);
 
-  // No visible yellow dotted goal markings.
-  // Invisible goal collision protection remains active in constrain().
-
   ctx.restore();
 
-  // Balls rotate with the arena, while badges stay upright.
   const c=Math.cos(rotation);
   const s=Math.sin(rotation);
 
@@ -820,7 +855,6 @@ function drawArena(){
     drawBadge(b.team,x,y,BR*2);
   }
 
-  // Draw watermark last so it remains visible above the moving balls.
   drawWatermark();
 }
 
@@ -850,11 +884,109 @@ function drawBanner(){
   );
 }
 
+function drawFullTimeScorers(){
+  if(!finished)return;
+
+  ctx.save();
+
+  ctx.fillStyle="rgba(5,12,27,.90)";
+  ctx.fillRect(35,1160,650,105);
+
+  ctx.strokeStyle="#31cfff";
+  ctx.lineWidth=2;
+  ctx.strokeRect(35,1160,650,105);
+
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillStyle="#ffd36a";
+  ctx.font="bold 19px Arial";
+  ctx.fillText("FULL-TIME SCORERS",360,1182);
+
+  for(const [team,y] of [[home,1215],[away,1245]]){
+    const list=scorers.filter(s=>s.team===team);
+    const details=list.length
+      ?list.map(s=>`${s.name} ${s.minute}'`).join("  ·  ")
+      :"No scorers entered";
+
+    ctx.fillStyle=team.color;
+    ctx.font="bold 15px Arial";
+    ctx.fillText(`${team.name}: ${details}`,360,y,620);
+  }
+
+  ctx.restore();
+}
+
 function draw(){
   drawScene();
   drawArena();
   drawBanner();
+  drawFullTimeScorers();
 }
+
+function renderScorers(){
+  const lines=[];
+
+  for(const team of [home,away]){
+    const list=scorers.filter(s=>s.team===team);
+
+    if(list.length){
+      lines.push(
+        `${team.name}: `+
+        list.map(s=>`${s.name} ${s.minute}'`).join(", ")
+      );
+    }
+  }
+
+  $("scorerList").textContent=lines.length
+    ?lines.join("\n")
+    :"No scorers added yet.";
+
+  const homeCount=scorers.filter(s=>s.team===home).length;
+  const awayCount=scorers.filter(s=>s.team===away).length;
+
+  $("scorerStatus").textContent=
+    `Home: ${homeCount}/${home.score} goals entered · `+
+    `Away: ${awayCount}/${away.score} goals entered`;
+
+  draw();
+}
+
+function addScorer(team){
+  if(!finished)return;
+
+  const nameInput=$(team.key+"ScorerName");
+  const minuteInput=$(team.key+"ScorerMinute");
+
+  const name=nameInput.value.trim();
+  const minute=Number(minuteInput.value);
+
+  const count=scorers.filter(s=>s.team===team).length;
+
+  if(!name){
+    $("scorerStatus").textContent="Please enter the player's name.";
+    return;
+  }
+
+  if(!Number.isInteger(minute)||minute<1||minute>90){
+    $("scorerStatus").textContent="Enter a goal minute between 1 and 90.";
+    return;
+  }
+
+  if(count>=team.score){
+    $("scorerStatus").textContent=
+      `All ${team.score} ${team.name} goal(s) already have scorers.`;
+    return;
+  }
+
+  scorers.push({team,name,minute});
+  nameInput.value="";
+  minuteInput.value="";
+
+  renderScorers();
+}
+
+$("addHomeScorer").onclick=()=>addScorer(home);
+$("addAwayScorer").onclick=()=>addScorer(away);
 
 function loop(now){
   if(running){
@@ -891,10 +1023,28 @@ function stopRecording(){
   }
 }
 
+$("finishVideoBtn").onclick=()=>{
+  if(!finished){
+    $("scorerStatus").textContent="Wait until the match reaches full time.";
+    return;
+  }
+
+  draw();
+
+  if(recorder && recorder.state==="recording"){
+    $("finishVideoBtn").disabled=true;
+    $("finishVideoBtn").textContent="PREPARING VIDEO...";
+    $("status").textContent="Finishing your video...";
+    recorder.stop();
+  }else{
+    $("scorerStatus").textContent=
+      "Scorers saved on the match display. No recording is currently active.";
+  }
+};
+
 $("exportBtn").onclick=()=>{
   const button=$("exportBtn");
 
-  // Save the completed recording.
   if(video){
     const a=document.createElement("a");
     const url=URL.createObjectURL(video.blob);
@@ -910,6 +1060,8 @@ $("exportBtn").onclick=()=>{
 
     video=null;
     button.textContent="EXPORT VIDEO";
+    $("finishVideoBtn").disabled=false;
+    $("finishVideoBtn").textContent="FINISH VIDEO";
     return;
   }
 
@@ -924,6 +1076,7 @@ $("exportBtn").onclick=()=>{
   }
 
   if(recorder && recorder.state!=="inactive"){
+    alert("A recording is already in progress.");
     return;
   }
 
@@ -962,6 +1115,7 @@ $("exportBtn").onclick=()=>{
     activeRecorder.onerror=()=>{
       alert("Recording failed. Please try again.");
       button.textContent="EXPORT VIDEO";
+      $("finishVideoBtn").disabled=false;
     };
 
     activeRecorder.onstop=()=>{
@@ -971,6 +1125,7 @@ $("exportBtn").onclick=()=>{
       if(blob.size===0){
         alert("The recording was empty. Please try again.");
         button.textContent="EXPORT VIDEO";
+        $("finishVideoBtn").disabled=false;
         return;
       }
 
@@ -984,11 +1139,12 @@ $("exportBtn").onclick=()=>{
       stream.getTracks().forEach(track=>track.stop());
 
       button.textContent="SAVE VIDEO";
+      $("finishVideoBtn").textContent="VIDEO READY";
       $("status").textContent=
         "Recording ready! Tap SAVE VIDEO to download.";
     };
 
-    // Start recording BEFORE starting the match.
+    // Start recording before the match begins.
     activeRecorder.start(1000);
 
     button.textContent="RECORDING...";
