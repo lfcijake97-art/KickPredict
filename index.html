@@ -74,29 +74,25 @@ body{background:radial-gradient(circle at 50% 0,#1d3766,#080d19 55%) fixed #080d
 
 <div class="panel" id="scorerPanel" style="display:none">
   <h2>FULL-TIME SCORERS</h2>
-  <p class="small">Enter the goalscorers and the minute each goal was scored.</p>
+  <p class="small">Your goal minutes are already recorded. Just enter the players' names.</p>
 
   <div class="grid">
     <div>
       <b id="homeScorerTitle">HOME SCORERS</b>
       <label>Player name</label>
       <input id="homeScorerName" placeholder="e.g. Salah" maxlength="24">
-      <label>Goal minute</label>
-      <input id="homeScorerMinute" type="number" min="1" max="90" placeholder="e.g. 23">
       <button id="addHomeScorer">ADD HOME SCORER</button>
     </div>
     <div>
       <b id="awayScorerTitle">AWAY SCORERS</b>
       <label>Player name</label>
       <input id="awayScorerName" placeholder="e.g. Haaland" maxlength="24">
-      <label>Goal minute</label>
-      <input id="awayScorerMinute" type="number" min="1" max="90" placeholder="e.g. 54">
       <button id="addAwayScorer">ADD AWAY SCORER</button>
     </div>
   </div>
 
-  <div id="scorerStatus" class="small">Add the scorers for this match.</div>
-  <div id="scorerList">No scorers added yet.</div>
+  <div id="scorerStatus" class="small">Your goal times will appear here.</div>
+  <div id="scorerList">No goals scored yet.</div>
   <button id="finishVideoBtn">FINISH VIDEO</button>
   <p class="small">When you're happy with the scorers, tap FINISH VIDEO to prepare your recording.</p>
 </div>
@@ -256,8 +252,10 @@ function makeBalls(){
 function resetMatch(){
   scorers=[];
   $("scorerPanel").style.display="none";
-  $("scorerList").textContent="No scorers added yet.";
-  $("scorerStatus").textContent="Add the scorers for this match.";
+  $("scorerList").textContent="No goals scored yet.";
+  $("scorerStatus").textContent="Your goal times will appear here.";
+  $("finishVideoBtn").disabled=false;
+  $("finishVideoBtn").textContent="FINISH VIDEO";
 
   home.score=away.score=0;
   tick=acc=next=0;
@@ -434,7 +432,20 @@ function updateShot(){
 
   if(shot.phase===1){
     b.team.score++;
+
+    // Record the match minute at the exact moment the goal is awarded.
+    const minute=Math.max(1,Math.min(90,
+      Math.ceil(tick/TOTAL*90)
+    ));
+
+    scorers.push({
+      team:b.team,
+      name:"",
+      minute
+    });
+
     banner={team:b.team,at:tick};
+    renderScorers();
   }
 
   shot.phase++;
@@ -507,9 +518,6 @@ function step(){
     $("awayScorerTitle").textContent=away.name+" SCORERS";
 
     renderScorers();
-
-    // Keep recording until the user has entered the scorers
-    // and presses FINISH VIDEO.
   }
 }
 
@@ -663,7 +671,7 @@ function drawScene(){
   );
 }
 
-// Subtle central watermark: smaller, lighter and less prominent.
+// Lighter, smaller watermark.
 function drawWatermark(){
   ctx.save();
 
@@ -904,9 +912,13 @@ function drawFullTimeScorers(){
 
   for(const [team,y] of [[home,1215],[away,1245]]){
     const list=scorers.filter(s=>s.team===team);
+
     const details=list.length
-      ?list.map(s=>`${s.name} ${s.minute}'`).join("  ·  ")
-      :"No scorers entered";
+      ?list.map(s=>s.name
+        ?`${s.name} ${s.minute}'`
+        :`Goal ${s.minute}' — name needed`
+      ).join("  ·  ")
+      :"No goals scored";
 
     ctx.fillStyle=team.color;
     ctx.font="bold 15px Arial";
@@ -932,21 +944,24 @@ function renderScorers(){
     if(list.length){
       lines.push(
         `${team.name}: `+
-        list.map(s=>`${s.name} ${s.minute}'`).join(", ")
+        list.map(s=>
+          s.name
+            ?`${s.name} ${s.minute}'`
+            :`Goal ${s.minute}' — name needed`
+        ).join(", ")
       );
     }
   }
 
   $("scorerList").textContent=lines.length
     ?lines.join("\n")
-    :"No scorers added yet.";
+    :"No goals scored.";
 
-  const homeCount=scorers.filter(s=>s.team===home).length;
-  const awayCount=scorers.filter(s=>s.team===away).length;
+  const pendingHome=scorers.filter(s=>s.team===home&&!s.name).length;
+  const pendingAway=scorers.filter(s=>s.team===away&&!s.name).length;
 
   $("scorerStatus").textContent=
-    `Home: ${homeCount}/${home.score} goals entered · `+
-    `Away: ${awayCount}/${away.score} goals entered`;
+    `Names still needed — ${home.name}: ${pendingHome} · ${away.name}: ${pendingAway}`;
 
   draw();
 }
@@ -955,32 +970,23 @@ function addScorer(team){
   if(!finished)return;
 
   const nameInput=$(team.key+"ScorerName");
-  const minuteInput=$(team.key+"ScorerMinute");
-
   const name=nameInput.value.trim();
-  const minute=Number(minuteInput.value);
-
-  const count=scorers.filter(s=>s.team===team).length;
 
   if(!name){
     $("scorerStatus").textContent="Please enter the player's name.";
     return;
   }
 
-  if(!Number.isInteger(minute)||minute<1||minute>90){
-    $("scorerStatus").textContent="Enter a goal minute between 1 and 90.";
-    return;
-  }
+  const goal=scorers.find(s=>s.team===team&&!s.name);
 
-  if(count>=team.score){
+  if(!goal){
     $("scorerStatus").textContent=
-      `All ${team.score} ${team.name} goal(s) already have scorers.`;
+      `There are no unnamed ${team.name} goals remaining.`;
     return;
   }
 
-  scorers.push({team,name,minute});
+  goal.name=name;
   nameInput.value="";
-  minuteInput.value="";
 
   renderScorers();
 }
@@ -1038,7 +1044,7 @@ $("finishVideoBtn").onclick=()=>{
     recorder.stop();
   }else{
     $("scorerStatus").textContent=
-      "Scorers saved on the match display. No recording is currently active.";
+      "Scorers are displayed. No recording is currently active.";
   }
 };
 
@@ -1144,7 +1150,6 @@ $("exportBtn").onclick=()=>{
         "Recording ready! Tap SAVE VIDEO to download.";
     };
 
-    // Start recording before the match begins.
     activeRecorder.start(1000);
 
     button.textContent="RECORDING...";
