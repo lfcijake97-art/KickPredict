@@ -70,11 +70,11 @@ const W=720,H=1280,CX=360,CY=690;
 
 // Physics uses ARENA-LOCAL coordinates: (0,0) is the centre and the goal is
 // always at the top (0,-R). Rotation is applied only when drawing.
-const R=245,BR=36,SPEED=420,SPIN=.75;
+const R=245,BR=32,SPEED=520,SPIN=.75;
 const STEP=1/120,TOTAL=7200;            // 7200 fixed steps = 60 seconds
 const GH=Math.asin(58/R);               // half-angle of the goal opening
 const ZONE=68,A=R-BR-6,B=ZONE+BR;       // A: max from centre, B: min from goal
-const DOOR={x:0,y:-R+B},NET={x:0,y:-R-34};
+// Home scores in the top goal (side 1), away in the bottom goal (side -1).
 
 const home={key:"home",score:0,img:null},away={key:"away",score:0,img:null};
 let predicted=null,running=false,finished=false;
@@ -164,12 +164,12 @@ function startMatch(){
     const j=Math.floor(Math.random()*(i+1));
     [scorers[i],scorers[j]]=[scorers[j],scorers[i]];
   }
-  events=scorers.map((team,i)=>({team,at:Math.round((7+(i+1)*46/(scorers.length+1))/STEP)}));
+  events=scorers.map((team,i)=>({team,at:Math.round((7+(i+1)*76/(scorers.length+1))/90*TOTAL)}));
   running=true;
   hold=0;
   last=performance.now();
   $("startBtn").disabled=$("predictBtn").disabled=true;
-  $("status").textContent="LIVE MATCH";
+  $("status").textContent="FIRST HALF";
 }
 $("predictBtn").onclick=makePrediction;
 $("startBtn").onclick=$("restartBtn").onclick=startMatch;
@@ -179,24 +179,22 @@ function bounce(b,nx,ny){ // reflect only when moving along n (towards the obsta
   if(d>0){b.vx-=2*d*nx;b.vy-=2*d*ny;}
 }
 
-// Hard rule for free balls: inside the circle AND outside the goal zone.
+// Free balls stay inside the circle and outside both goal zones.
 function constrain(b){
-  const dist=Math.hypot(b.x,b.y);
-  if(dist>A){
-    const nx=b.x/dist,ny=b.y/dist;
-    b.x=nx*A;b.y=ny*A;
-    bounce(b,nx,ny);
-    b.vx+=(Math.random()-.5)*40;
-  }
-  const dx=b.x,dy=b.y+R,d=Math.hypot(dx,dy);
-  if(d<B){
-    const nx=d?dx/d:0,ny=d?dy/d:1;
-    b.x=nx*B;b.y=-R+ny*B;
-    bounce(b,-nx,-ny);
-    if(Math.hypot(b.x,b.y)>A){           // corner where wall meets goal zone
-      const y=-(A*A-B*B+R*R)/(2*R);
-      b.x=Math.sqrt(A*A-y*y)*(dx<0?-1:1);b.y=y;
-      b.vx=-b.x;b.vy=-b.y;
+  for(let pass=0;pass<5;pass++){
+    const dist=Math.hypot(b.x,b.y);
+    if(dist>A){
+      const nx=b.x/dist,ny=b.y/dist;
+      b.x=nx*A;b.y=ny*A;
+      bounce(b,nx,ny);
+    }
+    for(const side of [-1,1]){
+      const dx=b.x,dy=b.y+side*R,d=Math.hypot(dx,dy);
+      if(d<B){
+        const nx=d?dx/d:0,ny=d?dy/d:side;
+        b.x=nx*B;b.y=-side*R+ny*B;
+        bounce(b,-nx,-ny);
+      }
     }
   }
   const v=Math.hypot(b.vx,b.vy)||1;
@@ -212,19 +210,21 @@ function collide(a,b){
   if(rel<0){a.vx+=rel*nx;a.vy+=rel*ny;b.vx-=rel*nx;b.vy-=rel*ny;}
 }
 
-// Scoring path: to the door, into the net, pause, back to the door.
-const PATH=[[DOOR,.6],[NET,.3],[NET,.4],[DOOR,.4]];
+// Eased scoring path: to the door, into the net, pause, back out.
 function updateShot(){
-  const b=shot.ball,[to,time]=PATH[shot.phase];
+  const b=shot.ball,side=b.team===home?1:-1;
+  const door={x:0,y:side*(B-R)},net={x:0,y:-side*(R+34)};
+  const [to,time]=[[door,.75],[net,.55],[net,.35],[door,.6]][shot.phase];
   shot.t+=STEP;
   const k=Math.min(1,shot.t/time);
-  b.x=shot.x+(to.x-shot.x)*k;
-  b.y=shot.y+(to.y-shot.y)*k;
+  const e=shot.phase===0?k*k*(3-2*k):shot.phase===1?1-(1-k)*(1-k):k;
+  b.x=shot.x+(to.x-shot.x)*e+Math.sin(k*Math.PI)*shot.curve;
+  b.y=shot.y+(to.y-shot.y)*e;
   if(k<1)return;
   if(shot.phase===1){b.team.score++;banner={team:b.team,at:tick};}
-  shot.phase++;shot.t=0;shot.x=b.x;shot.y=b.y;
-  if(shot.phase===PATH.length){
-    const a=Math.PI/2+(Math.random()-.5)*1.6; // head away from the goal
+  shot.phase++;shot.t=0;shot.x=b.x;shot.y=b.y;shot.curve=0;
+  if(shot.phase===4){
+    const a=side*Math.PI/2+(Math.random()-.5)*.8; // head back to the middle
     b.vx=Math.cos(a)*SPEED;b.vy=Math.sin(a)*SPEED;
     shot=null;
   }
@@ -234,14 +234,15 @@ function step(){
   tick++;
   if(!shot&&next<events.length&&tick>=events[next].at){
     const ball=balls.find(b=>b.team===events[next++].team);
-    shot={ball,phase:0,t:0,x:ball.x,y:ball.y};
+    shot={ball,phase:0,t:0,x:ball.x,y:ball.y,curve:(Math.random()-.5)*24};
   }
   const free=balls.filter(b=>!shot||b!==shot.ball);
   for(const b of free){b.x+=b.vx*STEP;b.y+=b.vy*STEP;}
   if(free.length===2)collide(...free);
   free.forEach(constrain);
   if(shot)updateShot();
-  if(tick>=TOTAL){
+  if(tick===TOTAL/2){hold=2.5;$("status").textContent="HALF TIME!";}
+  if(tick>=TOTAL&&!shot&&next>=events.length){
     running=false;finished=true;
     $("status").textContent="FULL TIME!";
     $("startBtn").disabled=$("predictBtn").disabled=false;
@@ -318,10 +319,32 @@ function drawScene(){
   ctx.fillStyle=fade("rgba(4,10,24,.75)");ctx.fillRect(140,1025,440,80);
   ctx.fillStyle=fade("#8fe9ff");ctx.fillRect(140,1024,440,2);ctx.fillRect(140,1105,440,2);
   text(pad(Math.floor(secs/60))+":"+pad(secs%60),360,1082,"bold 48px Arial","#fff");
-  text(finished?"FULL TIME":running?"● LIVE":"READY TO PLAY",360,1145,"bold 16px Arial",running?"#ff8794":"#9eb4d4");
+  text(finished?"FULL TIME":!running?"READY TO PLAY":hold>0&&tick?"HALF TIME":tick<=TOTAL/2?"FIRST HALF":"SECOND HALF",360,1145,"bold 16px Arial",running?"#ff8794":"#9eb4d4");
+}
+
+function drawGoal(side){
+  ctx.save();
+  ctx.scale(1,side);
+  const x=R*Math.sin(GH),y=-R*Math.cos(GH),top=-R-68;
+  ctx.fillStyle="rgba(180,225,255,.18)";ctx.fillRect(-x,top,x*2,y-top);
+  ctx.strokeStyle="rgba(220,245,255,.5)";ctx.lineWidth=2;
+  for(let i=-3;i<=3;i++)line(i*x/4,top,i*x/4,y);
+  for(let i=1;i<4;i++)line(-x,top+i*(y-top)/4,x,top+i*(y-top)/4);
+  ctx.strokeStyle="#fff";ctx.lineWidth=10;
+  ctx.beginPath();ctx.moveTo(-x,y);ctx.lineTo(-x,top);ctx.lineTo(x,top);ctx.lineTo(x,y);ctx.stroke();
+  ctx.restore();
 }
 
 function drawArena(){
+  // Team-coloured glow outside the arena after a goal.
+  const glowLeft=banner?Math.max(0,1-(tick-banner.at)*STEP/3.2):0;
+  if(glowLeft>0){
+    const g=ctx.createRadialGradient(CX,CY,R*.72,CX,CY,R+75);
+    g.addColorStop(.65,banner.team.color+"00");
+    g.addColorStop(.85,banner.team.color+"66");
+    g.addColorStop(1,banner.team.color+"00");
+    ctx.save();ctx.globalAlpha=glowLeft;ctx.fillStyle=g;circle(CX,CY,R+85);ctx.fill();ctx.restore();
+  }
   ctx.save();
   ctx.translate(CX,CY);
   ctx.rotate(tick*STEP*SPIN);
@@ -332,27 +355,17 @@ function drawArena(){
   // Rim has a real opening at the top (-90 degrees).
   const hot=banner&&tick-banner.at<3.2/STEP;
   ctx.shadowColor=ctx.strokeStyle=hot?banner.team.color:"#31cfff";ctx.lineWidth=10;ctx.shadowBlur=28;
-  ctx.beginPath();ctx.arc(0,0,R,-Math.PI/2+GH,Math.PI*1.5-GH);ctx.stroke();
+  for(const a of [-Math.PI/2,Math.PI/2]){ctx.beginPath();ctx.arc(0,0,R,a+GH,a+Math.PI-GH);ctx.stroke();}
   ctx.shadowBlur=0;
   ctx.strokeStyle="rgba(105,193,255,.35)";ctx.lineWidth=2;
   circle(0,0,R-50);ctx.stroke();circle(0,0,85);ctx.stroke();
   for(let i=0;i<24;i++){
     const a=i*TAU/24,c=Math.cos(a),s=Math.sin(a);
-    if(Math.abs(c)<.3&&s<0)continue;    // no markings across the goal mouth
+    if(Math.abs(c)<.3)continue;        // keep both goal mouths clear
     ctx.strokeStyle=i%2?"#39cfff":"#e0fbff";ctx.lineWidth=i%2?2:5;
     line(c*(R-12),s*(R-12),c*(R-32),s*(R-32));
   }
-  // Goal: sits outside the rim.
-  const x=R*Math.sin(GH),y=-R*Math.cos(GH),top=-R-68;
-  ctx.fillStyle="rgba(180,225,255,.18)";ctx.fillRect(-x,top,x*2,y-top);
-  ctx.strokeStyle="rgba(220,245,255,.5)";ctx.lineWidth=2;
-  for(let i=-3;i<=3;i++)line(i*x/4,top,i*x/4,y);
-  for(let i=1;i<4;i++)line(-x,top+i*(y-top)/4,x,top+i*(y-top)/4);
-  ctx.strokeStyle="#fff";ctx.lineWidth=10;
-  ctx.beginPath();ctx.moveTo(-x,y);ctx.lineTo(-x,top);ctx.lineTo(x,top);ctx.lineTo(x,y);ctx.stroke();
-  // Protected zone marker.
-  ctx.setLineDash([9,9]);ctx.lineWidth=3;ctx.strokeStyle="rgba(255,211,106,.7)";
-  ctx.beginPath();ctx.arc(0,-R,ZONE,.31,Math.PI-.31);ctx.stroke();
+  drawGoal(1);drawGoal(-1);
   ctx.restore();
 
   // Balls: rotate their positions only, so badges stay upright.
@@ -385,15 +398,15 @@ function drawBanner(){
 
 function draw(){
   drawScene();drawArena();drawBanner();
-  if(hold>0)text("KICK OFF IN "+Math.ceil(hold),CX,575,"italic bold 48px Arial","#ffd36a");
+  if(hold>0&&!tick)text("KICK OFF IN "+Math.ceil(hold),CX,575,"italic bold 48px Arial","#ffd36a");
 }
 
 function loop(now){
   if(running){
     const dt=clamp((now-last)/1000,0,.25);
     last=now;
-    if(hold>0)hold-=dt;else acc+=dt;
-    while(running&&acc>=STEP){step();acc-=STEP;}
+    if(hold>0){hold-=dt;if(hold<=0&&tick)$("status").textContent="SECOND HALF";}else acc+=dt;
+    while(running&&hold<=0&&acc>=STEP){step();acc-=STEP;}
     draw();
   }
   requestAnimationFrame(loop);
