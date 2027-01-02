@@ -71,7 +71,7 @@ canvas.full{position:fixed;inset:0;z-index:99;width:100%;height:100%;object-fit:
 <canvas id="match" width="720" height="1280"></canvas>
 <div class="panel">
   <button id="restartBtn">RESTART MATCH</button>
-  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 15</p>
+  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 16</p>
 </div>
 </div>
 <script>
@@ -178,9 +178,13 @@ function makeGoals(){
     const j=Math.floor(Math.random()*(i+1));
     [teams[i],teams[j]]=[teams[j],teams[i]];
   }
+  // Random goal minutes from 3 to 85, at least 5 apart so celebrations don't overlap.
+  const slack=82-5*Math.max(0,teams.length-1);
+  const offsets=teams.map(()=>Math.floor(Math.random()*(slack+1))).sort((a,b)=>a-b);
   events=teams.map((team,i)=>{
-    const at=Math.round((7+(i+1)*76/(teams.length+1))/90*TOTAL);
-    return{team,at,name:"",scored:false,minute:Math.ceil((at+156)/TOTAL*90)};
+    const minute=3+offsets[i]+5*i;
+    const at=Math.round((minute-.5)/90*TOTAL)-156; // the shot takes about 156 ticks to land
+    return{team,at,name:"",scored:false,minute};
   });
   const panel=$("scorerPanel"),list=$("scorerInputs");
   list.textContent="";
