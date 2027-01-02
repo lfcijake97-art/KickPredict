@@ -56,18 +56,22 @@ canvas.full{position:fixed;inset:0;z-index:99;width:100%;height:100%;object-fit:
   <button id="predictBtn">PREDICT MATCH</button>
   <div id="prediction">Your prediction will appear here</div>
   <div id="status">Add your teams and badges to get started.</div>
-  <button id="startBtn" disabled>START MATCH</button>
 </div>
-<div class="panel" id="scorerPanel" style="display:none">
-  <b>SCORERS</b>
-  <p class="small">Enter names before you start or record.</p>
-  <div id="scorerInputs"></div>
+<div class="panel" id="scorerPanel">
+  <b>SCORERS AND PHOTOS</b>
+  <p class="small">Add names and optional photos before you start or record. A repeat scorer only needs one photo.</p>
+  <div id="scorerInputs"><p class="small">Tap PREDICT MATCH and a name box and photo button will appear here for each goal.</p></div>
+</div>
+
+<div class="panel">
+  <button id="startBtn" disabled>START MATCH</button>
+  <button id="exportBtn">START RECORDING</button>
 </div>
 
 <canvas id="match" width="720" height="1280"></canvas>
 <div class="panel">
-  <div class="grid"><button id="restartBtn">RESTART MATCH</button><button id="exportBtn">START RECORDING</button></div>
-  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 11</p>
+  <button id="restartBtn">RESTART MATCH</button>
+  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 15</p>
 </div>
 </div>
 <script>
@@ -185,9 +189,22 @@ function makeGoals(){
     label.textContent=`${g.team.name} goal, ${g.minute}'`;
     input.maxLength=24;input.placeholder="Scorer's name";
     input.oninput=()=>{g.name=input.value.trim();draw();};
-    list.append(label,input);
+    const photoLabel=document.createElement("label");
+    photoLabel.textContent="📷 Scorer photo (optional)";
+    const photo=document.createElement("input");
+    photo.type="file";photo.accept="image/*";
+    photo.setAttribute("aria-label",`Photo for ${g.team.name} goal ${g.minute}'`);
+    photo.onchange=e=>{
+      const file=e.target.files[0];
+      if(!file){g.img=null;return;}
+      const url=URL.createObjectURL(file),img=new Image();
+      img.onload=()=>{g.img=img;URL.revokeObjectURL(url);};
+      img.onerror=()=>{URL.revokeObjectURL(url);$("status").textContent="That photo could not be read. Try a JPEG or PNG.";};
+      img.src=url;
+    };
+    list.append(label,input,photoLabel,photo);
   }
-  panel.style.display=events.length?"block":"none";
+  if(!events.length)list.textContent="0–0 predicted, so there are no scorers to add.";
 }
 
 function startMatch(){
@@ -429,6 +446,22 @@ function drawBanner(){
   text((banner.goal.name||"GOAL FOR "+banner.team.name).toUpperCase()+"  "+banner.goal.minute+"'",360,610,"bold 22px Arial","#07101e");
 }
 
+// Scorer photo pops up under the goal banner.
+function drawScorerPhoto(){
+  if(!banner||tick-banner.at>3.2/STEP)return;
+  const g=banner.goal,name=g.name.toLowerCase();
+  const img=g.img||(name&&events.find(x=>x.team===g.team&&x.img&&x.name.toLowerCase()===name)?.img);
+  if(!img)return;
+  const r=120*Math.min(1,.4+(tick-banner.at)*STEP*2.5),x=CX,y=750;
+  const side=Math.min(img.width,img.height);
+  ctx.save();
+  circle(x,y,r);ctx.fillStyle="#fff";ctx.fill();ctx.clip(); // white behind transparent PNGs
+  // square crop that keeps the top of the picture, so heads stay in
+  ctx.drawImage(img,(img.width-side)/2,0,side,side,x-r,y-r,r*2,r*2);
+  ctx.restore();
+  circle(x,y,r);ctx.lineWidth=9;ctx.strokeStyle=banner.team.color;ctx.stroke();
+}
+
 function drawScorers(){
   for(const [team,y] of [[home,1195],[away,1228]]){
     const list=events.filter(g=>g.team===team&&g.scored);
@@ -440,7 +473,7 @@ function drawScorers(){
 }
 
 function draw(){
-  drawScene();drawArena();drawBanner();drawScorers();
+  drawScene();drawArena();drawBanner();drawScorerPhoto();drawScorers();
   if(hold>0&&!tick)text("KICK OFF IN "+Math.ceil(hold),CX,575,"italic bold 48px Arial","#ffd36a");
 }
 
