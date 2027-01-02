@@ -71,7 +71,7 @@ canvas.full{position:fixed;inset:0;z-index:99;width:100%;height:100%;object-fit:
 <canvas id="match" width="720" height="1280"></canvas>
 <div class="panel">
   <button id="restartBtn">RESTART MATCH</button>
-  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 16</p>
+  <p class="small">Entertainment simulation only. Predictions are not real match results. Version 19</p>
 </div>
 </div>
 <script>
@@ -150,6 +150,7 @@ function makeBalls(){
 }
 
 function resetMatch(){
+  ft=0;
   video=null;$("exportBtn").textContent="START RECORDING";
   home.score=away.score=0;
   tick=acc=next=0;
@@ -476,9 +477,40 @@ function drawScorers(){
   }
 }
 
+// Full-time summary: appears after 1.5 s, then one scorer at a time.
+let ft=0;
+function drawResultTable(){
+  if(!finished||ft<1.5)return;
+  const goals=events.filter(g=>g.scored).sort((a,b)=>a.minute-b.minute);
+  const h=190+Math.max(1,goals.length)*50,y=Math.max(385,690-h/2);
+  ctx.save();
+  ctx.globalAlpha=Math.min(1,(ft-1.5)*3);
+  ctx.fillStyle="rgba(5,12,27,.96)";ctx.fillRect(40,y,640,h);
+  ctx.strokeStyle="#31cfff";ctx.lineWidth=4;ctx.strokeRect(40,y,640,h);
+  text("FULL TIME",CX,y+48,"italic bold 38px Arial","#ffd36a");
+  text(`${home.score}  –  ${away.score}`,CX,y+112,"bold 54px Arial","#fff");
+  for(const [team,x] of [[home,160],[away,560]]){
+    ctx.font="bold 24px Arial";ctx.fillStyle=team.color;ctx.textAlign="center";
+    ctx.fillText(team.name.toUpperCase(),x,y+105,200);
+  }
+  if(!goals.length)text("No goals",CX,y+172,"bold 24px Arial","#a9b9d4");
+  goals.forEach((g,i)=>{
+    const age=ft-2-i*.35;
+    if(age<0)return;
+    const ry=y+140+i*50,isHome=g.team===home;
+    // each row flashes in its team colour as it arrives
+    ctx.fillStyle=age<.3?g.team.color:i%2?"rgba(255,255,255,.04)":"rgba(255,255,255,.09)";
+    ctx.fillRect(56,ry,608,44);
+    text(g.minute+"'",CX,ry+30,"bold 22px Arial","#ffd36a");
+    ctx.font="bold 23px Arial";ctx.fillStyle="#fff";ctx.textAlign=isHome?"right":"left";
+    ctx.fillText(g.name||"Goal",isHome?310:410,ry+30,240);
+  });
+  ctx.restore();
+}
+
 function draw(){
   drawScene();drawArena();drawBanner();drawScorerPhoto();drawScorers();
-  if(hold>0&&!tick)text("KICK OFF IN "+Math.ceil(hold),CX,575,"italic bold 48px Arial","#ffd36a");
+  if(hold>0&&!tick)text("KICK OFF IN "+Math.ceil(hold),CX,575,"italic bold 48px Arial","#ffd36a");drawResultTable();
 }
 
 function loop(now){
@@ -490,6 +522,7 @@ function loop(now){
     while(running&&hold<=0&&acc>=STEP){step();acc-=STEP;}
     draw();
   }
+  if(finished&&!rendering&&ft<8){ft+=clamp((now-last)/1000,0,.05);last=now;draw();}
   requestAnimationFrame(loop);
   }catch(e){ // show the real error instead of silently freezing
     running=false;
@@ -529,20 +562,21 @@ async function recordMatch(){
     encoder.configure(config);
     startMatch();
     canvas.scrollIntoView({block:"start"});
-    let tail=FPS*3; // hold the full-time result for 3 seconds
+    let tail=FPS*12; // hold the full-time result for 12 seconds
     for(let n=0;running||tail-->0;n++){
       if(running){
         if(hold>0){hold-=1/FPS;if(hold<=0)$("status").textContent="SECOND HALF";}
         else for(let i=0;i<1/FPS/STEP-.5&&running&&hold<=0;i++)step();
         lock(true); // step() unlocks buttons at full time
       }
+      if(!running)ft+=1/FPS;
       draw();
       const frame=new VideoFrame(canvas,{timestamp:Math.round(n*1e6/FPS),duration:Math.round(1e6/FPS)});
       encoder.encode(frame,{keyFrame:n%(FPS*2)===0});
       frame.close();
       while(encoder.encodeQueueSize>4&&!failure)await new Promise(r=>setTimeout(r,5));
       if(failure)throw failure;
-      if(n%4===0){button.textContent="RECORDING "+Math.min(99,Math.round(n/19.8))+"%";await new Promise(r=>setTimeout(r,0));}
+      if(n%4===0){button.textContent="RECORDING "+Math.min(99,Math.round(n/21.2))+"%";await new Promise(r=>setTimeout(r,0));}
     }
     await encoder.flush();
     muxer.finalize();
